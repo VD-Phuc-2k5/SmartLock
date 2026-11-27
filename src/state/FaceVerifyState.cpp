@@ -14,8 +14,10 @@ void FaceVerifyState::onEnter(LockController &ctx)
     captureRequested = false;
     mismatches = 0;
     deadline = millis() + AppConfig::Face::TIMEOUT_MS;
+    autoAfter = millis();
 
-    Serial.printf("[FACE] Verifying card %s: press # or web capture\n", ctx.pendingCardUid.c_str());
+    Serial.printf("[FACE] Verifying card %s: %s\n", ctx.pendingCardUid.c_str(),
+                  AppConfig::Face::AUTO_CAPTURE ? "auto capture, # to force" : "press # or web capture");
     if (!ctx.face.ready())
     {
         deny(ctx, "Face unavailable");
@@ -83,17 +85,31 @@ void FaceVerifyState::onTick(LockController &ctx)
     if (captureRequested)
     {
         captureRequested = false;
-        capture(ctx);
+        capture(ctx, false);
         return;
     }
-    ctx.face.preview();
+
+    // After a mismatch, wait before the next automatic attempt so three
+    // mismatches cannot happen within a second of each other.
+    const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
+    const FaceService::Poll poll = ctx.face.poll(allowAuto);
+    if (poll.ready)
+    {
+        capture(ctx, true);
+    }
+    else if (poll.hintChanged)
+    {
+        prompt(ctx, FaceService::hint(poll.quality));
+    }
 }
 
-void FaceVerifyState::capture(LockController &ctx)
+void FaceVerifyState::capture(LockController &ctx, bool automatic)
 {
     ctx.lcd.clear();
     ctx.lcd.print("Checking face...");
-    const face_auth::Result result = ctx.face.verify(ctx.pendingCardUid);
+    const face_auth::Result result =
+        automatic ? ctx.face.verifyReady(ctx.pendingCardUid) : ctx.face.verify(ctx.pendingCardUid);
+    autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
 
     switch (result.status)
     {
@@ -103,9 +119,11 @@ void FaceVerifyState::capture(LockController &ctx)
         deadline = millis() + AppConfig::Otp::WAIT_MS;
         ctx.lcd.clear();
         ctx.lcd.print("Face OK");
+        Serial.printf("[FACE] Face OK, otp %s\n", otpReady ? "ready -> OTP step" : "pending");
         if (otpReady)
         {
             proceedToOtp(ctx);
+            Serial.println("[OTP] Enter OTP shown");
         }
         else
         {

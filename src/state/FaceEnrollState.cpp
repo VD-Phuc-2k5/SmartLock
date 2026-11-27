@@ -16,34 +16,32 @@ void FaceEnrollState::onEnter(LockController &ctx)
 {
     sample = 0;
     captureRequested = false;
-    Serial.printf("[FACE] Enrolling %u samples for card %s: press # or web capture\n",
-                  AppConfig::Face::SAMPLES, ctx.pendingCardUid.c_str());
+    Serial.printf("[FACE] Enrolling %u samples for card %s: %s\n", AppConfig::Face::SAMPLES,
+                  ctx.pendingCardUid.c_str(),
+                  AppConfig::Face::AUTO_CAPTURE ? "auto capture, # to force" : "press # or web capture");
     if (!ctx.face.ready())
     {
         finish(ctx, "Face unavailable", false);
         return;
     }
     deadline = millis() + AppConfig::Face::TIMEOUT_MS;
+    autoAfter = millis();
     ctx.face.startPreview();
+    Serial.printf("[FACE] Sample 1: %s\n", POSES[0]);
     prompt(ctx);
 }
 
+// Line 1: sample counter + quality hint, line 2: the pose for this sample.
 void FaceEnrollState::prompt(LockController &ctx, const char *hint)
 {
+    static const char *const POSE_LINES[] = {"Look straight", "Turn left a bit", "Turn right a bit",
+                                             "Chin up a bit", "Chin down a bit"};
     char line[17];
-    if (hint != nullptr)
-    {
-        snprintf(line, sizeof(line), "%-16s", hint);
-    }
-    else
-    {
-        snprintf(line, sizeof(line), "Face %u/%u %-6s", sample + 1, AppConfig::Face::SAMPLES,
-                 sample == 0 ? "look" : (sample == 1 ? "left" : "right"));
-    }
-    Serial.printf("[FACE] Sample %u: %s\n", sample + 1, POSES[sample]);
+    snprintf(line, sizeof(line), "F%u/%u %-11s", sample + 1, AppConfig::Face::SAMPLES,
+             hint != nullptr ? hint : "Look here");
     ctx.lcd.clear();
     ctx.lcd.print(line);
-    ctx.lcd.print("#:capture *:stop");
+    ctx.lcd.print(POSE_LINES[sample]);
 }
 
 void FaceEnrollState::finish(LockController &ctx, const char *message, bool ok)
@@ -75,17 +73,30 @@ void FaceEnrollState::onTick(LockController &ctx)
     if (captureRequested)
     {
         captureRequested = false;
-        capture(ctx);
+        capture(ctx, false);
         return;
     }
-    ctx.face.preview();
+
+    // After each stored sample, give the user time to change pose before the
+    // next automatic capture (otherwise all samples would be near-identical).
+    const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
+    const FaceService::Poll poll = ctx.face.poll(allowAuto);
+    if (poll.ready)
+    {
+        capture(ctx, true);
+    }
+    else if (poll.hintChanged)
+    {
+        prompt(ctx, FaceService::hint(poll.quality));
+    }
 }
 
-void FaceEnrollState::capture(LockController &ctx)
+void FaceEnrollState::capture(LockController &ctx, bool automatic)
 {
     ctx.lcd.clear();
     ctx.lcd.print("Capturing...");
-    const face_auth::Result result = ctx.face.enroll(ctx.pendingCardUid, sample);
+    const face_auth::Result result = automatic ? ctx.face.enrollReady(ctx.pendingCardUid, sample)
+                                               : ctx.face.enroll(ctx.pendingCardUid, sample);
 
     switch (result.status)
     {
@@ -98,17 +109,21 @@ void FaceEnrollState::capture(LockController &ctx)
             return;
         }
         deadline = millis() + AppConfig::Face::TIMEOUT_MS;
-        prompt(ctx);
+        autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
+        ctx.indicator.unlocked(); // short beep: sample stored
+        ctx.indicator.locked();
+        Serial.printf("[FACE] Sample %u: %s\n", sample + 1, POSES[sample]);
+        prompt(ctx, "Saved!");
         return;
 
     case Status::MultipleFaces:
-        prompt(ctx, "One face only");
+        prompt(ctx, "Only 1 face");
         return;
 
     case Status::NoFace:
     case Status::NoMatch:
     case Status::NotEnrolled:
-        prompt(ctx, "No face, retry");
+        prompt(ctx, "No face");
         return;
 
     case Status::DecodeError:

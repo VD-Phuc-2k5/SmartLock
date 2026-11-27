@@ -133,6 +133,8 @@ Settings in `menuconfig` (`main/Kconfig.projbuild`); `sdkconfig` is not committe
 | `SMARTLOCK_FACE_THRESHOLD_PERMILLE` | `500` | Cosine threshold x 1000, not calibrated yet |
 | `SMARTLOCK_FACE_SAMPLES` | `3` | Face samples stored per card |
 | `SMARTLOCK_FACE_TIMEOUT_MS` | `30000` | Time to capture a matching face (per sample when enrolling) |
+| `SMARTLOCK_FACE_AUTO_CAPTURE` | on | Capture automatically once two preview frames in a row pass the quality checks |
+| `SMARTLOCK_FACE_MIN_SHARPNESS` | `20` | Minimum sharpness for auto capture (logged as `sharp=`) |
 | `SMARTLOCK_CAMERA_ROTATE_180` | on | The OV3660 on the test board is mounted upside down; the detector needs upright faces |
 
 Faces are stored on the board in the `face_live` NVS partition (namespace `mfn_s8_uid1`),
@@ -231,8 +233,11 @@ gateway picks the only CH34x/CP210x/Espressif USB serial port it finds.
 1. The user scans an RFID card; the ESP32 publishes the UID to `card/verify`.
 2. The server returns `valid`/`invalid` and, for a valid card, sends an OTP.
 3. **Face step** (on the ESP32): the camera streams a preview (`@CAM` frames, shown by the web
-   page); the user frames the face and captures with `#` on the keypad or the web button
-   (topic `smartlock/device/{id}/face/capture`). The analysed frame is sent back as a `FINAL`
+   page). Each preview frame is rated: exactly one face, face width 70-200 px, centred and not
+   cut by the edge, brightness 60-210, sharp enough. The LCD and web show a hint (`Move closer`,
+   `Move back`, `Center face`, `More light`, `Hold still`...) and after two good frames in a row
+   the frame is captured automatically. `#` on the keypad or the web button
+   (topic `smartlock/device/{id}/face/capture`) still captures manually. The analysed frame is sent back as a `FINAL`
    frame. The face must match one of the samples enrolled for this card within
    `SMARTLOCK_FACE_TIMEOUT_MS`. No enrolled face, several faces, three mismatches, a model error
    or the timeout deny access; `No face` only asks to retry. `*` or `D` cancels.
@@ -247,6 +252,9 @@ answers `ok` (new card) or `duplicate` (existing card), the camera streams and t
 replaces its face samples. Keep the whole head in the frame at about 40-60 cm.
 
 Keys `B`/`C` (stream / stop and save) work only on the idle screen.
+
+`loop()` runs under the task watchdog: a pass stuck for 10 s logs a backtrace and reboots the
+board instead of leaving the lock frozen.
 
 ## GitNexus
 

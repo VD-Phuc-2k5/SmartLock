@@ -65,3 +65,9 @@ CONFIG_HUMAN_FACE_FEAT_MODEL_IN_FLASH_RODATA=y
 CONFIG_FLASH_HUMAN_FACE_DETECT_MSRMNP_S8_V1=y
 CONFIG_HUMAN_FACE_DETECT_MSRMNP_S8_V1=y
 CONFIG_HUMAN_FACE_DETECT_MODEL_IN_FLASH_RODATA=y
+
+# A stuck loop() must not freeze the lock: loopTask is registered with the task
+# watchdog (enableLoopWDT in setup) and a 10 s stall panics, logs the backtrace
+# and reboots. The longest normal loop pass is a denied access (~5 s of delays).
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=10

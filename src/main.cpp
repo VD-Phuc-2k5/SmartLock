@@ -800,6 +800,10 @@ void setup()
 
     Serial.println(
         "================================");
+
+    // Watch loop(): a pass stuck for CONFIG_ESP_TASK_WDT_TIMEOUT_S panics with a
+    // backtrace and reboots instead of leaving the lock frozen.
+    enableLoopWDT();
 }
 
 // ============================================================

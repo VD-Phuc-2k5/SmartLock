@@ -42,6 +42,21 @@ menu "SmartLock"
             0.5 was validated on probe images and on the camera with one person only;
             it is not calibrated (no FAR/FRR measurement yet).
 
+    config SMARTLOCK_FACE_AUTO_CAPTURE
+        bool "Capture automatically when the frame is good enough"
+        default y
+        help
+            Each preview frame is rated (one face, size, centred, brightness,
+            sharpness); after two good frames in a row the frame is captured.
+            '#' on the keypad or the web button still captures manually.
+
+    config SMARTLOCK_FACE_MIN_SHARPNESS
+        int "Minimum sharpness (Laplacian variance) for auto capture"
+        default 20
+        range 0 500
+        help
+            Logged as sharp= on [FACE] quality lines; tune from real captures.
+
     config SMARTLOCK_FACE_SAMPLES
         int "Face samples stored per card at enrollment"
         default 3

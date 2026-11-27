@@ -31,10 +31,13 @@ PAGE = """<!doctype html>
  .hint{color:#aaa;max-width:1240px}
  .face{color:#7fd17f}.deny{color:#f08080}
  .final{outline:4px solid #e0b040}
+ #hint{font-size:34px;font-weight:600;margin:8px 0;min-height:44px}
+ .ok{color:#7fd17f}.warn{color:#f0c060}
 </style></head><body>
 <h2>SmartLock - camera preview &amp; bench log</h2>
-<p class="hint">Sau khi quẹt thẻ (mở khóa hoặc đăng ký) camera tự stream. Căn mặt rồi bấm <b>#</b> trên keypad
-hoặc nút <b>Chụp</b> bên dưới; <b>*</b> để hủy. Ngoài bước khuôn mặt: <b>B</b> stream, <b>C</b> dừng. OTP giả lập: <b>123456</b>.</p>
+<p class="hint">Sau khi quẹt thẻ (mở khóa hoặc đăng ký) camera tự stream. Mạch tự chụp khi khung hình đạt chuẩn (xem gợi ý bên dưới);
+<b>#</b> trên keypad hoặc nút <b>Chụp</b> bên dưới; <b>*</b> để hủy. Ngoài bước khuôn mặt: <b>B</b> stream, <b>C</b> dừng. OTP giả lập: <b>123456</b>.</p>
+<div id="hint"></div>
 <p><button id="cap" style="font-size:18px;padding:8px 24px">Chụp</button> <span id="capmsg" class="hint"></span></p>
 <div class="wrap"><img id="cam" alt="Chưa có ảnh - bấm B trên keypad"><pre id="log"></pre></div>
 <p class="hint" id="meta"></p>
@@ -48,6 +51,11 @@ async function tick(){
     document.getElementById('meta').textContent =
       s.seq ? `${s.final ? 'ẢNH ĐÃ PHÂN TÍCH' : 'Xem trước'} - khung #${s.seq} (${s.size} byte, ${s.age}s trước) - trạng thái camera: ${s.camstate}`
             : `Chưa có ảnh - bấm B trên keypad. Trạng thái camera: ${s.camstate}`;
+    const VI = {"Hold still": "Giữ yên...", "Look here": "Nhìn vào camera", "Only 1 face": "Chỉ 1 người trong khung", "Move closer": "Lại gần hơn", "Move back": "Lùi ra xa", "Center face": "Đưa mặt vào giữa khung", "More light": "Thiếu sáng", "Too bright": "Quá sáng", "Cam error": "Lỗi camera"};
+    const h = document.getElementById('hint');
+    if (s.hint && s.camstate !== 'STOPPED' && s.camstate !== 'IDLE') {
+      h.textContent = VI[s.hint] || s.hint; h.className = s.hint === 'Hold still' ? 'ok' : 'warn';
+    } else { h.textContent = ''; }
     const log = document.getElementById('log');
     log.innerHTML = s.lines.map(l => {
       const e = l.replace(/&/g,'&amp;').replace(/</g,'&lt;');
@@ -73,6 +81,7 @@ class Bench:
         self.seq = 0
         self.frame_at = 0.0
         self.final = False
+        self.hint = ""
         self.camstate = "IDLE"
         self.lines = deque(maxlen=200)
         self.log = open(log_path, "ab") if log_path else None
@@ -97,6 +106,9 @@ class Bench:
         self.note(f"<<< {topic} {payload}")
 
     def handle(self, text):
+        if text.startswith("[FACE] hint="):
+            with self.lock:
+                self.hint = text[len("[FACE] hint="):].split(" quality=")[0]
         if text.startswith("@CAMSTATE\t"):
             with self.lock:
                 self.camstate = text.split("\t", 1)[1]
@@ -171,14 +183,14 @@ def serve(bench, http_port):
             path = self.path.split("?", 1)[0]
             with bench.lock:
                 jpeg, seq, at, state, lines = bench.jpeg, bench.seq, bench.frame_at, bench.camstate, list(bench.lines)
-                final = bench.final
+                final, hint = bench.final, bench.hint
             if path == "/":
                 self.reply(200, "text/html; charset=utf-8", PAGE.encode())
             elif path == "/frame.jpg" and jpeg:
                 self.reply(200, "image/jpeg", jpeg)
             elif path == "/state.json":
                 age = round(time.time() - at, 1) if at else None
-                body = json.dumps({"seq": seq, "size": len(jpeg), "age": age, "camstate": state, "final": final,
+                body = json.dumps({"seq": seq, "size": len(jpeg), "age": age, "camstate": state, "final": final, "hint": hint,
                                    "lines": lines[-60:]}).encode()
                 self.reply(200, "application/json", body)
             else:

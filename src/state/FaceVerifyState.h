@@ -22,7 +22,7 @@ public:
     void requestCapture() { captureRequested = true; }
 
 private:
-    void capture(LockController &ctx);
+    void capture(LockController &ctx, bool automatic);
     void prompt(LockController &ctx, const char *line1);
     void deny(LockController &ctx, const char *message);
     void proceedToOtp(LockController &ctx);
@@ -31,5 +31,6 @@ private:
     bool otpReady = false;
     bool captureRequested = false;
     uint8_t mismatches = 0;
+    uint32_t autoAfter = 0; // no automatic capture before this time
     uint32_t deadline = 0;
 };

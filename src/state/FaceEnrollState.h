@@ -22,11 +22,12 @@ public:
     void requestCapture() { captureRequested = true; }
 
 private:
-    void capture(LockController &ctx);
+    void capture(LockController &ctx, bool automatic);
     void prompt(LockController &ctx, const char *hint = nullptr);
     void finish(LockController &ctx, const char *message, bool ok);
 
     unsigned sample = 0;
     bool captureRequested = false;
     uint32_t deadline = 0;
+    uint32_t autoAfter = 0; // no automatic capture before this time (pose change)
 };
