@@ -59,7 +59,7 @@ namespace AppConfig
         constexpr uint32_t TIMEOUT_MS = CONFIG_SMARTLOCK_FACE_TIMEOUT_MS;
         // Preview frames streamed (@CAM) while a face step waits; each one is also
         // rated by the detector when auto capture is on.
-        constexpr uint32_t PREVIEW_INTERVAL_MS = 250;
+        constexpr uint32_t PREVIEW_INTERVAL_MS = 100; // ~10 fps at 2 Mbps (a QVGA JPEG takes ~20 ms)
 #ifdef CONFIG_SMARTLOCK_FACE_AUTO_CAPTURE
         constexpr bool AUTO_CAPTURE = true;
 #else

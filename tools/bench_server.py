@@ -202,7 +202,7 @@ def serve(bench, http_port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", default="COM5")
-    parser.add_argument("--baud", type=int, default=460800)
+    parser.add_argument("--baud", type=int, default=2000000)
     parser.add_argument("--http-port", type=int, default=8093)
     parser.add_argument("--log", help="append every serial line to this file")
     args = parser.parse_args()

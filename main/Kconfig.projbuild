@@ -15,7 +15,7 @@ menu "SmartLock"
 
     config SMARTLOCK_SERIAL_BAUD
         int "USB UART baud rate shared with serial-mqtt-gateway.py"
-        default 460800
+        default 2000000
         help
             The ROM bootloader still prints at 115200. The gateway must use the same
             value (--baud).

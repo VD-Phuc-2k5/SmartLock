@@ -20,7 +20,7 @@ import urllib.request
 # firmware; the API URL must match HTTP_PORT of server/ (default 3000).
 
 SERIAL_PORT = os.environ.get("SMARTLOCK_SERIAL_PORT")  # None -> auto-detect
-SERIAL_BAUDRATE = int(os.environ.get("SMARTLOCK_SERIAL_BAUD", "460800"))
+SERIAL_BAUDRATE = int(os.environ.get("SMARTLOCK_SERIAL_BAUD", "2000000"))
 
 MQTT_HOST = os.environ.get("SMARTLOCK_MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.environ.get("SMARTLOCK_MQTT_PORT", "1883"))

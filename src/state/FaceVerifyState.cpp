@@ -28,7 +28,7 @@ void FaceVerifyState::onEnter(LockController &ctx)
         deny(ctx, "No face enrolled");
         return;
     }
-    ctx.face.startPreview();
+    ctx.face.startSession(FaceService::Action::Verify, ctx.pendingCardUid);
     prompt(ctx, "Look at camera");
 }
 
@@ -44,7 +44,7 @@ void FaceVerifyState::prompt(LockController &ctx, const char *line1)
 void FaceVerifyState::deny(LockController &ctx, const char *message)
 {
     Serial.printf("[FACE] Access denied: %s\n", message);
-    ctx.face.stopPreview();
+    ctx.face.stopSession();
     ctx.otp.clear();
     ctx.lcd.clear();
     ctx.lcd.print(message);
@@ -85,17 +85,21 @@ void FaceVerifyState::onTick(LockController &ctx)
     if (captureRequested)
     {
         captureRequested = false;
-        capture(ctx, false);
-        return;
+        ctx.face.requestCapture();
     }
 
     // After a mismatch, wait before the next automatic attempt so three
     // mismatches cannot happen within a second of each other.
     const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
     const FaceService::Poll poll = ctx.face.poll(allowAuto);
-    if (poll.ready)
+    if (poll.done)
     {
-        capture(ctx, true);
+        handleResult(ctx, poll.result);
+    }
+    else if (poll.captureStarted)
+    {
+        ctx.lcd.clear();
+        ctx.lcd.print("Checking face...");
     }
     else if (poll.hintChanged)
     {
@@ -103,19 +107,15 @@ void FaceVerifyState::onTick(LockController &ctx)
     }
 }
 
-void FaceVerifyState::capture(LockController &ctx, bool automatic)
+void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result &result)
 {
-    ctx.lcd.clear();
-    ctx.lcd.print("Checking face...");
-    const face_auth::Result result =
-        automatic ? ctx.face.verifyReady(ctx.pendingCardUid) : ctx.face.verify(ctx.pendingCardUid);
     autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
 
     switch (result.status)
     {
     case Status::Match:
         passed = true;
-        ctx.face.stopPreview();
+        ctx.face.stopSession();
         deadline = millis() + AppConfig::Otp::WAIT_MS;
         ctx.lcd.clear();
         ctx.lcd.print("Face OK");
@@ -123,7 +123,6 @@ void FaceVerifyState::capture(LockController &ctx, bool automatic)
         if (otpReady)
         {
             proceedToOtp(ctx);
-            Serial.println("[OTP] Enter OTP shown");
         }
         else
         {
@@ -146,7 +145,7 @@ void FaceVerifyState::capture(LockController &ctx, bool automatic)
         return;
 
     case Status::MultipleFaces:
-        prompt(ctx, "One face only");
+        prompt(ctx, "Only 1 face");
         return;
 
     case Status::NotEnrolled:

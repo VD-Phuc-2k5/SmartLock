@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "IState.h"
+#include "face_auth.hpp"
 
 // Card accepted by the server -> the card owner's face must match before the
 // OTP step. The camera streams a preview; the user captures with '#' on the
@@ -22,7 +23,7 @@ public:
     void requestCapture() { captureRequested = true; }
 
 private:
-    void capture(LockController &ctx, bool automatic);
+    void handleResult(LockController &ctx, const face_auth::Result &result);
     void prompt(LockController &ctx, const char *line1);
     void deny(LockController &ctx, const char *message);
     void proceedToOtp(LockController &ctx);

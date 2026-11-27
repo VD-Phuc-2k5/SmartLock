@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "IState.h"
+#include "face_auth.hpp"
 
 // Admin flow (master password -> OTP -> scan card): after the server accepted
 // or already knew the card, store AppConfig::Face::SAMPLES faces for it. The
@@ -22,7 +23,7 @@ public:
     void requestCapture() { captureRequested = true; }
 
 private:
-    void capture(LockController &ctx, bool automatic);
+    void handleResult(LockController &ctx, const face_auth::Result &result);
     void prompt(LockController &ctx, const char *hint = nullptr);
     void finish(LockController &ctx, const char *message, bool ok);
 

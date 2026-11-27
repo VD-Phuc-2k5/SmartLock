@@ -128,7 +128,7 @@ Settings in `menuconfig` (`main/Kconfig.projbuild`); `sdkconfig` is not committe
 | --- | --- | --- |
 | `SMARTLOCK_DEVICE_ID` | `esp32-01` | MQTT topic device ID |
 | `SMARTLOCK_MASTER_PASSWORD` | `111111` | Keypad password for the enrollment menu; change it |
-| `SMARTLOCK_SERIAL_BAUD` | `460800` | UART speed; the gateway must use the same `--baud` |
+| `SMARTLOCK_SERIAL_BAUD` | `2000000` | UART speed (CH343); the gateway must use the same `--baud` |
 | `SMARTLOCK_FACE_VERIFY` | on | Card -> face -> OTP; off restores card -> OTP |
 | `SMARTLOCK_FACE_THRESHOLD_PERMILLE` | `500` | Cosine threshold x 1000, not calibrated yet |
 | `SMARTLOCK_FACE_SAMPLES` | `3` | Face samples stored per card |
@@ -221,7 +221,7 @@ Verified on the board (2026-11-27): enrollment of 3 samples, then card -> face (
 ## Serial gateway
 
 ```bash
-python serial-mqtt-gateway.py --port COM5 --baud 460800 --api-url http://127.0.0.1:3000
+python serial-mqtt-gateway.py --port COM5 --baud 2000000 --api-url http://127.0.0.1:3000
 ```
 
 Every option also has an environment variable (`SMARTLOCK_SERIAL_PORT`, `SMARTLOCK_SERIAL_BAUD`,
@@ -252,6 +252,11 @@ answers `ok` (new card) or `duplicate` (existing card), the camera streams and t
 replaces its face samples. Keep the whole head in the frame at about 40-60 cm.
 
 Keys `B`/`C` (stream / stop and save) work only on the idle screen.
+
+The face model runs in its own task (`face_ai`) on core 0; `loop()` on core 1 only copies the
+JPEG (a few KB) to it, so preview streaming (~10 fps), keypad and LCD never wait for the model.
+Measured on the board: JPEG decode 12 ms, face detection 40-47 ms (124 ms on the first frame),
+MobileFaceNet embedding + comparison ~450-480 ms.
 
 `loop()` runs under the task watchdog: a pass stuck for 10 s logs a backtrace and reboots the
 board instead of leaving the lock frozen.

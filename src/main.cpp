@@ -37,7 +37,7 @@ CameraService camera;
 SerialCameraTransport cameraTransport;
 FaceService face(camera, cameraTransport);
 
-static constexpr uint32_t CAMERA_STREAM_INTERVAL_MS = 200;
+static constexpr uint32_t CAMERA_STREAM_INTERVAL_MS = 100;
 static uint32_t lastCameraStreamAt = 0;
 static bool cameraReady = false;
 static bool cameraStreaming = false;
@@ -530,6 +530,11 @@ void setup()
 
     Serial.println(
         "================================");
+
+    // Why did the previous run end? (panic, watchdog, brownout, power-on...)
+    Serial.printf(
+        "[SETUP] Reset reason: %d\n",
+        static_cast<int>(esp_reset_reason()));
 
     // --------------------------------------------------------
     // 1. CONFIG

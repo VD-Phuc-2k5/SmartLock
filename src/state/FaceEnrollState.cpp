@@ -26,7 +26,7 @@ void FaceEnrollState::onEnter(LockController &ctx)
     }
     deadline = millis() + AppConfig::Face::TIMEOUT_MS;
     autoAfter = millis();
-    ctx.face.startPreview();
+    ctx.face.startSession(FaceService::Action::Enroll, ctx.pendingCardUid, 0);
     Serial.printf("[FACE] Sample 1: %s\n", POSES[0]);
     prompt(ctx);
 }
@@ -47,7 +47,7 @@ void FaceEnrollState::prompt(LockController &ctx, const char *hint)
 void FaceEnrollState::finish(LockController &ctx, const char *message, bool ok)
 {
     Serial.printf("[FACE] Enrollment %s: %s\n", ok ? "done" : "stopped", message);
-    ctx.face.stopPreview();
+    ctx.face.stopSession();
     ctx.lcd.clear();
     ctx.lcd.print(message);
     if (ok)
@@ -73,17 +73,21 @@ void FaceEnrollState::onTick(LockController &ctx)
     if (captureRequested)
     {
         captureRequested = false;
-        capture(ctx, false);
-        return;
+        ctx.face.requestCapture();
     }
 
     // After each stored sample, give the user time to change pose before the
     // next automatic capture (otherwise all samples would be near-identical).
     const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
     const FaceService::Poll poll = ctx.face.poll(allowAuto);
-    if (poll.ready)
+    if (poll.done)
     {
-        capture(ctx, true);
+        handleResult(ctx, poll.result);
+    }
+    else if (poll.captureStarted)
+    {
+        ctx.lcd.clear();
+        ctx.lcd.print("Capturing...");
     }
     else if (poll.hintChanged)
     {
@@ -91,13 +95,8 @@ void FaceEnrollState::onTick(LockController &ctx)
     }
 }
 
-void FaceEnrollState::capture(LockController &ctx, bool automatic)
+void FaceEnrollState::handleResult(LockController &ctx, const face_auth::Result &result)
 {
-    ctx.lcd.clear();
-    ctx.lcd.print("Capturing...");
-    const face_auth::Result result = automatic ? ctx.face.enrollReady(ctx.pendingCardUid, sample)
-                                               : ctx.face.enroll(ctx.pendingCardUid, sample);
-
     switch (result.status)
     {
     case Status::Match: // sample stored
@@ -110,6 +109,7 @@ void FaceEnrollState::capture(LockController &ctx, bool automatic)
         }
         deadline = millis() + AppConfig::Face::TIMEOUT_MS;
         autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
+        ctx.face.setSample(sample);
         ctx.indicator.unlocked(); // short beep: sample stored
         ctx.indicator.locked();
         Serial.printf("[FACE] Sample %u: %s\n", sample + 1, POSES[sample]);
