@@ -55,6 +55,8 @@ void IdleState::onCard(LockController &ctx, const String &uid)
 {
     Serial.print("[RFID] Card detected: ");
     Serial.println(uid);
+
+    ctx.pendingCardUid = uid;
     ctx.mqtt.publish(AppConfig::Topics::CARD_VERIFY, uid.c_str());
     ctx.lcd.clear();
     ctx.lcd.print("Checking ...");
@@ -63,6 +65,13 @@ void IdleState::onCard(LockController &ctx, const String &uid)
 void IdleState::onVerifyResult(LockController &ctx, bool valid)
 {
     ctx.lcd.clear();
+    if (valid && AppConfig::Face::REQUIRED)
+    {
+        Serial.println("[RFID] Card valid, checking face");
+        ctx.setState(&ctx.faceVerifyState);
+        return;
+    }
+
     if (valid)
     {
         ctx.verifyingForAccess = true;

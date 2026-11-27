@@ -1,3 +1,5 @@
+import argparse
+import os
 import sys
 import json
 import time
@@ -13,22 +15,23 @@ import urllib.request
 # CONFIG
 # ============================================================
 
-SERIAL_PORT = "/dev/ttyACM0"
-SERIAL_BAUDRATE = 115200
+# Defaults can be overridden with environment variables or command-line options
+# (see parse_args). The baud rate must match CONFIG_SMARTLOCK_SERIAL_BAUD in the
+# firmware; the API URL must match HTTP_PORT of server/ (default 3000).
 
-MQTT_HOST = "127.0.0.1"
-MQTT_PORT = 1883
+SERIAL_PORT = os.environ.get("SMARTLOCK_SERIAL_PORT")  # None -> auto-detect
+SERIAL_BAUDRATE = int(os.environ.get("SMARTLOCK_SERIAL_BAUD", "460800"))
+
+MQTT_HOST = os.environ.get("SMARTLOCK_MQTT_HOST", "127.0.0.1")
+MQTT_PORT = int(os.environ.get("SMARTLOCK_MQTT_PORT", "1883"))
 MQTT_TOPIC = "smartlock/#"
 
-CAMERA_URL = (
-    "http://127.0.0.1:3001"
-    "/api/camera/frame"
-)
+API_URL = os.environ.get("SMARTLOCK_API_URL", "http://127.0.0.1:3000").rstrip("/")
+CAMERA_URL = f"{API_URL}/api/camera/frame"
+CAMERA_STATE_URL = f"{API_URL}/api/camera/state"
 
-CAMERA_STATE_URL = (
-    "http://127.0.0.1:3001"
-    "/api/camera/state"
-)
+# USB-UART bridges seen on ESP32 boards: WCH CH34x, Silicon Labs CP210x, Espressif.
+KNOWN_USB_VIDS = {0x1A86, 0x10C4, 0x303A}
 
 SERIAL_TIMEOUT = 1.0
 
@@ -576,8 +579,57 @@ def serial_loop(
 # MAIN
 # ============================================================
 
+def detect_serial_port() -> Optional[str]:
+    from serial.tools import list_ports
+
+    candidates = [
+        port.device
+        for port in list_ports.comports()
+        if port.vid in KNOWN_USB_VIDS
+    ]
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    print(
+        "[SERIAL] Cannot pick a port automatically "
+        f"(found: {candidates or 'none'}); use --port",
+        flush=True,
+    )
+    return None
+
+
+def parse_args():
+    global SERIAL_PORT, SERIAL_BAUDRATE
+    global MQTT_HOST, MQTT_PORT
+    global CAMERA_URL, CAMERA_STATE_URL
+
+    parser = argparse.ArgumentParser(
+        description="Bridge SmartLock USB serial <-> MQTT and camera API"
+    )
+    parser.add_argument("--port", default=SERIAL_PORT, help="serial port, e.g. COM5 or /dev/ttyUSB0 (default: auto)")
+    parser.add_argument("--baud", type=int, default=SERIAL_BAUDRATE)
+    parser.add_argument("--mqtt-host", default=MQTT_HOST)
+    parser.add_argument("--mqtt-port", type=int, default=MQTT_PORT)
+    parser.add_argument("--api-url", default=API_URL, help="TypeScript server base URL")
+    args = parser.parse_args()
+
+    SERIAL_PORT = args.port or detect_serial_port()
+    SERIAL_BAUDRATE = args.baud
+    MQTT_HOST = args.mqtt_host
+    MQTT_PORT = args.mqtt_port
+    api_url = args.api_url.rstrip("/")
+    CAMERA_URL = f"{api_url}/api/camera/frame"
+    CAMERA_STATE_URL = f"{api_url}/api/camera/state"
+
+    return SERIAL_PORT is not None
+
+
 def main():
     global running
+
+    if not parse_args():
+        return 2
 
     print(
         "[GATEWAY] Starting...",

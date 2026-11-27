@@ -1,0 +1,58 @@
+menu "SmartLock"
+
+    config SMARTLOCK_DEVICE_ID
+        string "Device ID used in MQTT topics"
+        default "esp32-01"
+        help
+            Topics are smartlock/device/<ID>/... and must match the server/gateway.
+
+    config SMARTLOCK_MASTER_PASSWORD
+        string "Master password for the card/face enrollment menu"
+        default "111111"
+        help
+            Six digits entered on the keypad, followed by '#'. Change it before
+            deploying; set it in menuconfig (sdkconfig is not committed).
+
+    config SMARTLOCK_SERIAL_BAUD
+        int "USB UART baud rate shared with serial-mqtt-gateway.py"
+        default 460800
+        help
+            The ROM bootloader still prints at 115200. The gateway must use the same
+            value (--baud).
+
+    config SMARTLOCK_CAMERA_ROTATE_180
+        bool "Camera is mounted upside down (rotate 180 degrees)"
+        default y
+        help
+            The OV3660 on the test board delivers upside-down images (checked on the
+            bench preview, 2026-11-27). The face detector needs upright faces.
+
+    config SMARTLOCK_FACE_VERIFY
+        bool "Require face verification after a valid card"
+        default y
+        help
+            Flow: card -> face -> OTP. When disabled the lock goes straight from a
+            valid card to the OTP step (original behaviour).
+
+    config SMARTLOCK_FACE_THRESHOLD_PERMILLE
+        int "Face match threshold (cosine x 1000)"
+        default 500
+        range 300 950
+        help
+            0.5 was validated on probe images and on the camera with one person only;
+            it is not calibrated (no FAR/FRR measurement yet).
+
+    config SMARTLOCK_FACE_SAMPLES
+        int "Face samples stored per card at enrollment"
+        default 3
+        range 1 5
+
+    config SMARTLOCK_FACE_TIMEOUT_MS
+        int "Time allowed to capture a matching face"
+        default 30000
+        range 5000 120000
+        help
+            After the card, the camera streams a preview and the user captures with
+            '#' or the web button. Also used per sample during enrollment.
+
+endmenu

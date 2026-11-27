@@ -2,9 +2,21 @@
 
 #include <cstdint>
 
+#include "sdkconfig.h"
+
+// Values that differ per device/deployment come from Kconfig (main/Kconfig.projbuild,
+// set with `tools/idf.ps1 menuconfig`); the rest are firmware constants.
+
+#define SMARTLOCK_TOPIC(resource) "smartlock/device/" CONFIG_SMARTLOCK_DEVICE_ID "/" resource
+
 namespace AppConfig
 {
     constexpr int FAILURE_DELAY_MS = 500;
+
+    namespace Uart
+    {
+        constexpr uint32_t BAUD = CONFIG_SMARTLOCK_SERIAL_BAUD;
+    }
 
     namespace Wifi
     {
@@ -14,17 +26,7 @@ namespace AppConfig
     namespace Mqtt
     {
         constexpr uint16_t PORT = 1883;
-        constexpr char CLIENT_ID[] = "smartlock-esp32-01";
-        constexpr uint32_t RECONNECT_INTERVAL_MS = 5000;
         constexpr uint8_t MAX_SUBSCRIPTIONS = 4;
-        constexpr unsigned long DELAY_MS = 500;
-    }
-
-    namespace Camera
-    {
-        constexpr uint16_t SERVER_PORT = 3001;
-        constexpr char SERVER_PATH[] = "/api/camera/frame";
-        constexpr uint32_t HTTP_TIMEOUT_MS = 10000;
     }
 
     namespace Otp
@@ -34,17 +36,39 @@ namespace AppConfig
         constexpr uint8_t MAX_ATTEMPTS = 3;
         constexpr unsigned long DELAY_MS = 3000;
         constexpr unsigned long FAILURE_DELAY_MS = 1500;
+        // How long to wait for the server OTP after the card (and face) passed.
+        constexpr uint32_t WAIT_MS = 30000;
     }
 
     namespace Password
     {
-        constexpr char MASTER[] = "111111";
+        constexpr char MASTER[] = CONFIG_SMARTLOCK_MASTER_PASSWORD;
         constexpr uint8_t LENGTH = 6;
+        static_assert(sizeof(MASTER) - 1 == LENGTH, "CONFIG_SMARTLOCK_MASTER_PASSWORD must be 6 digits");
+    }
+
+    namespace Face
+    {
+#ifdef CONFIG_SMARTLOCK_FACE_VERIFY
+        constexpr bool REQUIRED = true;
+#else
+        constexpr bool REQUIRED = false;
+#endif
+        constexpr float THRESHOLD = CONFIG_SMARTLOCK_FACE_THRESHOLD_PERMILLE / 1000.0f;
+        constexpr unsigned SAMPLES = CONFIG_SMARTLOCK_FACE_SAMPLES;
+        constexpr uint32_t TIMEOUT_MS = CONFIG_SMARTLOCK_FACE_TIMEOUT_MS;
+        // Preview frames streamed (@CAM) while waiting for the user to press '#'
+        // or the web "capture" button.
+        constexpr uint32_t PREVIEW_INTERVAL_MS = 250;
+        // "Face seen but not this card's owner" captures before denying.
+        constexpr uint8_t MAX_MISMATCHES = 3;
+        constexpr char PARTITION[] = "face_live";
+        constexpr char NAMESPACE[] = "mfn_s8_uid1";
     }
 
     namespace Lcd
     {
-        constexpr uint8_t ADDRESS = 0x27;
+        constexpr uint8_t ADDRESS = 0x27; // detected on the board (PCF8574 backpack)
         constexpr uint8_t COLUMNS = 16;
         constexpr uint8_t ROWS = 2;
     }
@@ -53,16 +77,19 @@ namespace AppConfig
     {
         constexpr uint8_t ROWS = 4;
         constexpr uint8_t COLS = 4;
+        constexpr uint32_t DEBOUNCE_MS = 30;
     }
 
     namespace Topics
     {
-        constexpr char OTP[] = "smartlock/device/esp32-01/otp";
-        constexpr char OTP_REQUEST[] = "smartlock/device/esp32-01/otp/request";
-        constexpr char CARD_ENROLL[] = "smartlock/device/esp32-01/card/enroll";
-        constexpr char CARD_VERIFY[] = "smartlock/device/esp32-01/card/verify";
-        constexpr char CARD_ENROLL_RESULT[] = "smartlock/device/esp32-01/card/enroll/result";
-        constexpr char CARD_VERIFY_RESULT[] = "smartlock/device/esp32-01/card/verify/result";
+        constexpr char OTP[] = SMARTLOCK_TOPIC("otp");
+        constexpr char OTP_REQUEST[] = SMARTLOCK_TOPIC("otp/request");
+        constexpr char CARD_ENROLL[] = SMARTLOCK_TOPIC("card/enroll");
+        constexpr char CARD_VERIFY[] = SMARTLOCK_TOPIC("card/verify");
+        constexpr char CARD_ENROLL_RESULT[] = SMARTLOCK_TOPIC("card/enroll/result");
+        constexpr char CARD_VERIFY_RESULT[] = SMARTLOCK_TOPIC("card/verify/result");
+        // Server/web -> device: take the face capture now (same as '#' on the keypad).
+        constexpr char FACE_CAPTURE[] = SMARTLOCK_TOPIC("face/capture");
     }
 
     namespace Indicator

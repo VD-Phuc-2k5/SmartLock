@@ -1,7 +1,8 @@
 #include "LockController.h"
 
-LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock)
-    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock)
+LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock,
+                               FaceService &face)
+    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face)
 {
 }
 
@@ -11,6 +12,30 @@ void LockController::setState(IState *state)
     if (current)
     {
         current->onEnter(*this);
+    }
+}
+
+void LockController::tick()
+{
+    if (current)
+    {
+        current->onTick(*this);
+    }
+}
+
+void LockController::onFaceCapture()
+{
+    if (current == &faceVerifyState)
+    {
+        faceVerifyState.requestCapture();
+    }
+    else if (current == &faceEnrollState)
+    {
+        faceEnrollState.requestCapture();
+    }
+    else
+    {
+        Serial.println("[FACE] Capture request ignored: no face step active");
     }
 }
 
@@ -65,6 +90,12 @@ void LockController::onOtpReceived()
             lcd.print("Enter new OTP");
         }
 
+        return;
+    }
+
+    if (current == &faceVerifyState)
+    {
+        faceVerifyState.onOtpReceived(*this);
         return;
     }
 

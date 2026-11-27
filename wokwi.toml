@@ -1,7 +1,8 @@
 [wokwi]
 version = 1
-firmware = '.pio/build/esp32-s3-devkitc-1/firmware.bin'
-elf = '.pio/build/esp32-s3-devkitc-1/firmware.elf'
+# ESP-IDF build output (tools/idf.ps1 build)
+firmware = 'build/flasher_args.json'
+elf = 'build/smartlock.elf'
 
 [net]
 gateway = "ws://localhost:9011"

@@ -10,3 +10,9 @@ dist
 cards.json
 .direnv
 server/data/
+
+# ESP-IDF build (tools/idf.ps1)
+build/
+managed_components/
+sdkconfig
+sdkconfig.old

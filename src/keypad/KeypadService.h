@@ -1,16 +1,20 @@
 #pragma once
 
-#include "IKeypad.h"
-#include "../config/AppConfig.h"
-#include <Keypad.h>
+#include <cstdint>
 
+#include "IKeypad.h"
+
+// 4x4 matrix scanner: rows are inputs with pull-ups, one column at a time is
+// driven low. Same wiring and key map that were verified with the hardware probe.
 class KeypadService : public IKeypad
 {
-private:
-    Keypad keypad;
-
 public:
-    KeypadService();
     void begin() override;
-    int readkey() override;
+    char readkey() override;
+
+private:
+    char scan() const;
+
+    char stableKey = NO_KEY;
+    uint32_t lastPressedAt = 0;
 };

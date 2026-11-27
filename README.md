@@ -5,66 +5,52 @@ SmartLock is a connected door-lock system built from ESP32-S3 firmware, an MQTT/
 ## Architecture
 
 ```text
-ESP32-S3 firmware <-> MQTT broker <-> TypeScript server <-> Next.js client
+ESP32-S3 firmware (lock + on-device face AI)
+   <-USB serial-> serial-mqtt-gateway.py <-> MQTT broker <-> TypeScript server <-> Next.js client
 ```
 
-- `src/`: PlatformIO firmware for the ESP32-S3.
+- `src/`: lock application (Arduino API), built by the ESP-IDF project in `main/`.
+- `main/`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv`: ESP-IDF 5.5.2 project
+  with Arduino-ESP32 3.3 as a component.
+- `edge-ai/` (submodule): face AI, the ESP-IDF component `edge-ai/face-edge/components/face_auth`
+  that the firmware links (earlier PC/QEMU experiments: tag `archive/phase1-experiments`).
+- `components/MFRC522`: vendored RFID driver (public domain).
 - `server/`: MQTT service, card store, OTP service, and email notifiers.
 - `client/`: Next.js card-management interface.
-- `diagram.json`: Wokwi circuit definition.
-- `wokwi.toml`: firmware and ELF paths used by Wokwi.
-
-GitNexus currently indexes the repository with `590 nodes`, `1,116 edges`, `36 clusters`, and `16 execution flows`.
+- `serial-mqtt-gateway.py`: bridges the board's USB serial to MQTT and the camera API.
+- `diagram.json`, `wokwi.toml`: Wokwi simulation. `diagram.json` still shows the older
+  breadboard wiring and a servo; the real board uses the pins below.
 
 ![SmartLock system diagram](assets/diagram.png)
 
 ## Hardware
 
-The project targets `esp32-s3-devkitc-1`.
+Board: ESP32-S3 N16R8 (16 MB quad flash, 8 MB octal PSRAM AP_3v3) with a CH343
+USB-UART and an OV3660 camera. The pins below are from `src/config/PinConfig.h`
+and were checked on the board with a probe firmware (2026-11-27): LCD answers at
+I2C `0x27`, MFRC522 reports version `0x92`, and all 16 keypad keys were read.
 
 | Device | GPIO |
 | --- | --- |
-| Keypad rows | 4, 5, 6, 7 |
-| Keypad columns | 10, 11, 12, 13 |
-| LCD I2C SDA/SCL | 8, 9 |
-| RFID SS/RST | 40, 35 |
-| RFID SCK/MISO/MOSI | 39, 36, 38 |
+| Keypad rows R1-R4 | 41, 42, 45, 0 |
+| Keypad columns C1-C4 | 48, 47, 20, 19 |
+| LCD I2C SDA/SCL | 3, 14 |
+| RFID SS / SCK / MISO / MOSI | 40, 39, 46, 38 (RST not connected) |
 | Green/red LEDs | 1, 2 |
-| Buzzer | 42 |
-| Servo | 14 |
+| Buzzer | 21 |
+| Camera | XCLK 15, SIOD 4, SIOC 5, D0-D7 11, 9, 8, 10, 12, 18, 17, 16, VSYNC 6, HREF 7, PCLK 13 |
 
-The servo uses native Arduino-ESP32 LEDC PWM at 50 Hz. The ESP32-S3 supports a maximum LEDC resolution of 14 bits.
+Notes:
 
-### Devices and wiring
-
-The following connections are taken directly from `diagram.json`:
-
-| Device | Device pins | ESP32-S3 connection | Function |
-| --- | --- | --- | --- |
-| 4x4 keypad | `R1-R4` | GPIO `4, 5, 6, 7` | Key-scan rows |
-| 4x4 keypad | `C1-C4` | GPIO `10, 11, 12, 13` | Key-scan columns |
-| I2C LCD1602 | `SDA`, `SCL` | GPIO `8`, `9` | Status, OTP, and user messages |
-| I2C LCD1602 | `VCC`, `GND` | `5V`, `GND.1` | LCD power |
-| MFRC522 | `SDA/SS`, `SCK`, `MOSI`, `MISO` | GPIO `40, 39, 38, 36` | SPI and RFID chip select |
-| MFRC522 | `RST` | GPIO `35` | RFID module reset |
-| MFRC522 | `3.3V`, `GND` | `3V3.1`, `GND.4` | MFRC522 power |
-| Green LED | Anode through `1 kOhm` resistor | GPIO `1` | Locked/ready indicator |
-| Red LED | Anode through `1 kOhm` resistor | GPIO `2` | Access-denied indicator |
-| Green/red LEDs | Cathodes | `GND.2` | LED return path |
-| Buzzer | Signal pin | GPIO `42` | Access and error sounds |
-| Buzzer | Return pin | `GND.4` | Buzzer return path |
-| Servo | `PWM` | GPIO `14` | Lock/unlock position control |
-| Servo | `V+`, `GND` | `5V`, `GND.1` | Servo power and ground |
-
-The keypad, LEDs, buzzer, and servo are controlled directly through GPIO. The LCD uses I2C and the MFRC522 uses SPI. In the diagram, the MFRC522 pin named `SDA` is its SPI `SS`/chip-select pin, not the I2C SDA line.
+- The servo was removed from the board. `DoorLock` keeps the lock state and the LEDs and
+  buzzer show it; a relay or strike can be added in `src/door/DoorLock.cpp`.
+- GPIO 0 (keypad row `1 4 7 *`) and GPIO 45/46 are strapping pins: do not hold a key of
+  that row while resetting the board.
+- GPIO 35-37 are used by the octal PSRAM and 43/44 by the USB-UART; no GPIO is left free.
 
 ### RFID
 
 ![RFID wiring](assets/rfid.png)
-
-### Servo
-
-![Servo wiring](assets/servo.png)
 
 ### LCD and OTP
 
@@ -120,55 +106,69 @@ The topic hierarchy follows the MQTT topic and wildcard guidance from [HiveMQ MQ
 
 ## Firmware
 
-Build from the repository root:
+The firmware is an ESP-IDF 5.5.2 project at the repository root. Arduino-ESP32 3.3, ESP-DL
+and the camera driver are fetched by the IDF component manager (versions pinned in
+`dependencies.lock`). PlatformIO is no longer used: the face model needs ESP-IDF 5.x.
 
-```bash
-pio run
+On Windows use `tools/idf.ps1`. It maps the repository to a short drive (`S:` by default)
+because ESP-IDF object paths otherwise exceed 260 characters:
+
+```powershell
+$env:IDF_PATH = 'C:\path\to\esp-idf-v5.5.2'; $env:IDF_TOOLS_PATH = 'C:\path\to\.espressif'
+./tools/idf.ps1 build
+./tools/idf.ps1 -p COM5 flash
+./tools/idf.ps1 menuconfig   # SmartLock -> device ID, master password, face settings
 ```
 
-The firmware image is generated at `.pio/build/esp32-s3-devkitc-1/firmware.bin`.
+On Linux/macOS run `idf.py build` / `idf.py -p <port> flash` from the repository root.
+
+Settings in `menuconfig` (`main/Kconfig.projbuild`); `sdkconfig` is not committed:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `SMARTLOCK_DEVICE_ID` | `esp32-01` | MQTT topic device ID |
+| `SMARTLOCK_MASTER_PASSWORD` | `111111` | Keypad password for the enrollment menu; change it |
+| `SMARTLOCK_SERIAL_BAUD` | `460800` | UART speed; the gateway must use the same `--baud` |
+| `SMARTLOCK_FACE_VERIFY` | on | Card -> face -> OTP; off restores card -> OTP |
+| `SMARTLOCK_FACE_THRESHOLD_PERMILLE` | `500` | Cosine threshold x 1000, not calibrated yet |
+| `SMARTLOCK_FACE_SAMPLES` | `3` | Face samples stored per card |
+| `SMARTLOCK_FACE_TIMEOUT_MS` | `30000` | Time to capture a matching face (per sample when enrolling) |
+| `SMARTLOCK_CAMERA_ROTATE_180` | on | The OV3660 on the test board is mounted upside down; the detector needs upright faces |
+
+Faces are stored on the board in the `face_live` NVS partition (namespace `mfn_s8_uid1`),
+keyed by card UID. Flashing a new firmware keeps them; `idf.py erase-flash` deletes them.
+
+ESP-DL compiles only the operators that components register. Arduino pulls in ESP-SR, which
+registers its own list, so `face_auth` registers `face_models.compile_req.yml` (ops and s8 Conv
+kernels of the face models). Without it the detector fails with `Do not support Concat`.
+
+Boot sequence: keypad, LCD, RFID, LEDs/buzzer, door state, camera, face model, lock
+controller, MQTT over USB serial, then the optional Wi-Fi setup page. The lock works without
+Wi-Fi: MQTT and camera frames go through `serial-mqtt-gateway.py`.
 
 ### Wokwi Gateway
 
 This repository includes `wokwigw-linux`, the Wokwi IoT Gateway used to expose the simulated ESP32 to local services. It listens on `localhost:9011` by default, matching the `net.gateway` value in `wokwi.toml`.
 
-Start it from the repository root in a separate terminal:
-
-```bash
-./wokwigw-linux
-```
-
-The binary supports `--listenPort` when a different local port is required:
-
 ```bash
 ./wokwigw-linux --listenPort 9011
 ```
 
-Run the Wokwi simulation using the paths configured in `wokwi.toml`. The gateway must be running when the simulated firmware needs to reach the local MQTT broker through `host.wokwi.internal`.
-
-The main firmware initialization sequence is:
-
-1. Initialize the keypad and LCD.
-2. Connect to MQTT.
-3. Initialize RFID, indicators, and the servo.
-4. Enter `IdleState`.
-5. Poll RFID and keypad input in `loop()`.
+`wokwi.toml` points at the ESP-IDF build (`build/flasher_args.json`, `build/smartlock.elf`).
+Wokwi does not simulate the OV3660 or the face model; set `SMARTLOCK_FACE_VERIFY` off to
+simulate the card/OTP flow.
 
 ### Firmware libraries
 
-The firmware dependencies declared in `platformio.ini` are:
-
 | Dependency | Role |
 | --- | --- |
-| `chris--a/Keypad@^3.1.1` | Scans the 4x4 keypad matrix and returns pressed keys |
-| `marcoschwartz/LiquidCrystal_I2C@^1.1.4` | Drives the LCD1602 over I2C |
-| `knolleary/PubSubClient` | Provides MQTT connect, subscribe, and publish operations |
-| `miguelbalboa/MFRC522@^1.4.11` | Reads RFID UIDs and communicates with MFRC522 over SPI |
-| `bblanchon/ArduinoJson@^7.0.0` | Parses and generates structured JSON payloads |
+| `espressif/arduino-esp32` 3.3 (component) | Arduino API used by `src/` (WiFi, WebServer, Preferences, SPI, Wire) |
+| `espressif/esp32-camera` 2.1.4 | Camera driver |
+| `edge-ai/face-edge/components/face_auth` | Face detection (MSRMNP), MFN int8 embedding, NVS storage |
+| `components/MFRC522` (vendored 1.4.12, Unlicense) | RFID UID reading |
 
-The servo uses the Arduino-ESP32 LEDC API, so no external servo library is required. This avoids the legacy MCPWM path used by `ESP32Servo` on ESP32-S3/Wokwi.
-
-`PubSubClient` is an Arduino MQTT client that supports ESP32. Its upstream documentation notes that it publishes at QoS 0, subscribes at QoS 0 or 1, and uses a 256-byte default packet buffer. The project currently sends short text payloads, so these defaults are sufficient. See the [PubSubClient documentation](https://github.com/knolleary/pubsubclient).
+The keypad scanner and the HD44780/PCF8574 LCD driver are implemented in `src/keypad` and
+`src/lcd`, replacing the Keypad and LiquidCrystal_I2C libraries.
 
 ## Server
 
@@ -185,7 +185,7 @@ pnpm run build
 pnpm start
 ```
 
-The server reads configuration from environment variables and uses the MQTT broker at `host.wokwi.internal:1883` in Wokwi.
+The server reads configuration from environment variables (`HTTP_PORT`, default `3000`) and uses the MQTT broker at `host.wokwi.internal:1883` in Wokwi.
 
 ## Client
 
@@ -203,17 +203,50 @@ pnpm run start
 pnpm run lint
 ```
 
+## Bench test without the server
+
+`tools/bench_server.py` replaces the gateway and server on the bench: every card is valid,
+enrollment answers `ok` and every OTP is `123456`. It also serves a preview page at
+http://127.0.0.1:8093 with the camera stream, a **Capture** button and the lock log.
+
+```powershell
+python tools/bench_server.py --port COM5 --log bench.log
+```
+
+Verified on the board (2026-11-27): enrollment of 3 samples, then card -> face (score 0.81-0.86)
+-> OTP -> access granted; a valid card without enrolled face is denied.
+
+## Serial gateway
+
+```bash
+python serial-mqtt-gateway.py --port COM5 --baud 460800 --api-url http://127.0.0.1:3000
+```
+
+Every option also has an environment variable (`SMARTLOCK_SERIAL_PORT`, `SMARTLOCK_SERIAL_BAUD`,
+`SMARTLOCK_MQTT_HOST`, `SMARTLOCK_MQTT_PORT`, `SMARTLOCK_API_URL`). Without `--port` the
+gateway picks the only CH34x/CP210x/Espressif USB serial port it finds.
+
 ## Authentication flow
 
-1. The user scans an RFID card.
-2. The ESP32 publishes the UID to the `card/verify` topic.
-3. The server returns the verification result.
-4. If the card is valid, the server sends an OTP.
-5. The user enters the OTP on the keypad.
-6. The ESP32 unlocks the servo for the configured delay.
-7. When the controller returns to `IdleState`, the door locks again.
+1. The user scans an RFID card; the ESP32 publishes the UID to `card/verify`.
+2. The server returns `valid`/`invalid` and, for a valid card, sends an OTP.
+3. **Face step** (on the ESP32): the camera streams a preview (`@CAM` frames, shown by the web
+   page); the user frames the face and captures with `#` on the keypad or the web button
+   (topic `smartlock/device/{id}/face/capture`). The analysed frame is sent back as a `FINAL`
+   frame. The face must match one of the samples enrolled for this card within
+   `SMARTLOCK_FACE_TIMEOUT_MS`. No enrolled face, several faces, three mismatches, a model error
+   or the timeout deny access; `No face` only asks to retry. `*` or `D` cancels.
+4. The user enters the OTP on the keypad.
+5. Access is granted (green LED and beep; no actuator since the servo was removed), then the
+   controller returns to `IdleState`.
 
-Card enrollment uses the default master password in `src/config/AppConfig.h`. Do not use the default value in production.
+Enrollment: type the master password and `#`, enter the OTP, then scan the card. After the server
+answers `ok` (new card) or `duplicate` (existing card), the camera streams and the LCD asks for
+`Face 1/3`, `2/3`, `3/3`: look straight, then turn slightly left and right, capturing each with
+`#` or the web button. `*` stops (the card keeps fewer or no samples). Enrolling a card again
+replaces its face samples. Keep the whole head in the frame at about 40-60 cm.
+
+Keys `B`/`C` (stream / stop and save) work only on the idle screen.
 
 ## GitNexus
 
@@ -244,7 +277,7 @@ node .gitnexus/run.cjs detect-changes --scope all --repo .
 ## External references
 
 - [HiveMQ MQTT Essentials: Topics, Wildcards, and Best Practices](https://www.hivemq.com/blog/mqtt-essentials-part-5-mqtt-topics-best-practices/) — topic hierarchy, topic filters, `+`/`#` wildcards, and naming guidance.
-- [PubSubClient on GitHub](https://github.com/knolleary/pubsubclient) — Arduino MQTT client capabilities, supported hardware, QoS behavior, and packet-size defaults.
+- [Arduino as an ESP-IDF component](https://docs.espressif.com/projects/arduino-esp32/en/latest/esp-idf_component.html) — how `main/idf_component.yml` pulls Arduino-ESP32 into the ESP-IDF build.
 
 ## Camera preview over WebRTC
 
@@ -252,7 +285,7 @@ The browser receives camera video over WebRTC. The serial gateway continues post
 
 1. Enter the Nix development shell (`nix develop`) so the Python `aiortc`, `aiohttp`, and PyAV dependencies are available.
 2. Start the media service from the repository root: `python server/webrtc-camera.py` (default port `8081`).
-3. Start the API in `server/` and the Next.js client in `client/` as described above. Copy `client/.env.example` to `client/.env.local` if the API uses port `3001`.
-4. Start `serial-mqtt-gateway.py` and flash the firmware. Press **B** to stream; press **C** to stop and save the final image.
+3. Start the API in `server/` and the Next.js client in `client/` as described above (both default to port `3000`; set `NEXT_PUBLIC_API_URL` and the gateway `--api-url` if you change `HTTP_PORT`).
+4. Start `serial-mqtt-gateway.py` (see above) and flash the firmware. Press **B** to stream; press **C** to stop and save the final image.
 
 The included ICE configuration is intended for a trusted local network without STUN/TURN. Allow UDP traffic for WebRTC between the browser and media service; remote access across NAT/firewalls may require STUN/TURN configuration.

@@ -147,11 +147,9 @@ bool SerialMqttTransport::publish(
     // ESP32 -> Gateway:
     //
     // @PUB<TAB>topic<TAB>payload
+    //
+    // One write per line: logs from other tasks (WiFi) cannot land in the
+    // middle of a protocol line.
 
-    Serial.print("@PUB\t");
-    Serial.print(topic);
-    Serial.print('\t');
-    Serial.println(payload);
-
-    return true;
+    return Serial.printf("@PUB\t%s\t%s\r\n", topic, payload) > 0;
 }

@@ -16,6 +16,7 @@
 #include "web/WebConfigService.h"
 #include "camera/CameraService.h"
 #include "serial/SerialCameraTransport.h"
+#include "face/FaceService.h"
 
 // ============================================================
 // GLOBAL SERVICES
@@ -34,6 +35,7 @@ AccessIndicator indicator;
 DoorLock doorLock;
 CameraService camera;
 SerialCameraTransport cameraTransport;
+FaceService face(camera, cameraTransport);
 
 static constexpr uint32_t CAMERA_STREAM_INTERVAL_MS = 200;
 static uint32_t lastCameraStreamAt = 0;
@@ -45,7 +47,8 @@ LockController controller(
     mqtt,
     otp,
     indicator,
-    doorLock);
+    doorLock,
+    face);
 
 WebConfigService webConfig(config);
 
@@ -221,8 +224,8 @@ bool connectWifi()
         Serial.printf(
             "[SCAN] %s | RSSI: %d | CH: %d | %s\n",
             WiFi.SSID(i).c_str(),
-            WiFi.RSSI(i),
-            WiFi.channel(i),
+            static_cast<int>(WiFi.RSSI(i)),
+            static_cast<int>(WiFi.channel(i)),
             authModeName(
                 WiFi.encryptionType(i)));
 
@@ -342,7 +345,7 @@ bool connectWifi()
     constexpr int MAX_ATTEMPTS = 3;
 
     constexpr uint32_t
-        ATTEMPT_TIMEOUT_MS = 15000;
+        ATTEMPT_TIMEOUT_MS = AppConfig::Wifi::TIMEOUT_MS;
 
     WiFi.setAutoReconnect(true);
 
@@ -427,6 +430,12 @@ bool connectWifi()
             disconnectReasonName(
                 g_lastDisconnectReason));
 
+        // Stop retrying: auto-reconnect would log a disconnect event every few
+        // seconds from the WiFi task, which can land inside a binary @CAM frame
+        // on the shared serial link. Reboot or re-run setup to try again.
+        WiFi.setAutoReconnect(false);
+        WiFi.disconnect(true);
+
         return false;
     }
 
@@ -503,9 +512,13 @@ bool uploadCameraFrame(
 void setup()
 {
     Serial.begin(
-        115200);
+        AppConfig::Uart::BAUD);
 
-    delay(5000);
+    // The UART also carries binary camera frames; WiFi info logs come from
+    // another task and could land inside a frame.
+    esp_log_level_set("wifi", ESP_LOG_WARN);
+
+    delay(1000);
 
     Serial.println();
 
@@ -618,6 +631,25 @@ void setup()
         "[SETUP] DoorLock OK");
 
     // --------------------------------------------------------
+    // 6b. CAMERA + FACE MODEL
+    //
+    // Independent of WiFi: frames go over USB serial and the face
+    // model runs on this chip.
+    // --------------------------------------------------------
+
+    Serial.println(
+        "[SETUP] 6b. Camera");
+
+    cameraReady = camera.begin();
+
+    Serial.println(
+        cameraReady
+            ? "[SETUP] Camera OK"
+            : "[SETUP] Camera FAILED");
+
+    face.begin(cameraReady);
+
+    // --------------------------------------------------------
     // 7. LOCK CONTROLLER
     // --------------------------------------------------------
 
@@ -690,126 +722,69 @@ void setup()
     Serial.println(
         "[SETUP] Card enroll subscription OK");
 
-    // --------------------------------------------------------
-    // 9. WEB CONFIGURATION
-    // --------------------------------------------------------
-
-    if (!hasConfig)
-    {
-        Serial.println(
-            "[SETUP] Starting WebConfigService...");
-
-        if (!webConfig.begin())
+    mqtt.subscribe(
+        AppConfig::Topics::FACE_CAPTURE,
+        [](const char *,
+           unsigned int)
         {
-            Serial.println(
-                "[SETUP] WebConfigService FAILED");
-        }
-        else
-        {
-            Serial.println(
-                "[SETUP] WebConfigService OK");
+            controller.onFaceCapture();
+        });
 
-            Serial.println(
-                "[SETUP] Setup AP: SmartLock-Setup");
-
-            Serial.println(
-                "[SETUP] Setup URL: http://192.168.4.1");
-        }
-
-        Serial.println(
-            "[SETUP] Waiting for network configuration");
-
-        return;
-    }
+    // --------------------------------------------------------
+    // 8b. MQTT over USB serial (serial-mqtt-gateway.py)
+    // --------------------------------------------------------
 
     Serial.println(
-        "[SETUP] Starting WebConfigService...");
+        "[SETUP] 8b. MQTT begin");
+
+    mqtt.begin();
+
+    // --------------------------------------------------------
+    // 9. WEB CONFIGURATION + WIFI (optional)
+    //
+    // Nothing in the lock flow needs WiFi any more (MQTT and camera
+    // frames use USB serial). The setup page and WiFi are kept for the
+    // device network settings; a missing or failing WiFi no longer
+    // stops the lock from starting.
+    // --------------------------------------------------------
+
+    Serial.println(
+        "[SETUP] 9. WebConfigService");
 
     if (!webConfig.begin())
     {
         Serial.println(
             "[SETUP] WebConfigService FAILED");
     }
-    else
+    else if (!hasConfig)
     {
         Serial.println(
-            "[SETUP] WebConfigService OK");
+            "[SETUP] No WiFi config: setup AP SmartLock-Setup, http://192.168.4.1");
     }
 
-    // --------------------------------------------------------
-    // 10. WIFI
-    //
-    // Camera no longer uploads through WiFi.
-    // WiFi is still kept for the existing device network flow.
-    // --------------------------------------------------------
-
-    Serial.println(
-        "[SETUP] 10. WiFi");
-
-    if (!connectWifi())
+    if (hasConfig)
     {
+        // Scanning and three 15 s attempts would block setup() (and so the
+        // lock) for ~50 s when the saved network is out of range: run them in
+        // a background task instead.
         Serial.println(
-            "[SETUP] WiFi FAILED");
+            "[SETUP] 10. WiFi (background)");
 
-        return;
+        xTaskCreate(
+            [](void *)
+            {
+                Serial.println(
+                    connectWifi()
+                        ? "[SETUP] WiFi OK"
+                        : "[SETUP] WiFi FAILED (lock keeps running)");
+                vTaskDelete(nullptr);
+            },
+            "wifi_connect",
+            6144,
+            nullptr,
+            1,
+            nullptr);
     }
-
-    Serial.println(
-        "[SETUP] WiFi OK");
-
-    // --------------------------------------------------------
-    // 11. CAMERA
-    //
-    // Camera is initialized only after WiFi is ready.
-    // --------------------------------------------------------
-
-    Serial.println(
-        "[SETUP] 11. Camera");
-
-    cameraReady = camera.begin();
-
-    if (!cameraReady)
-    {
-        Serial.println(
-            "[SETUP] Camera FAILED");
-    }
-    else
-    {
-        Serial.println(
-            "[SETUP] Camera OK");
-
-        Serial.print(
-            "[CAMERA] PSRAM: ");
-
-        Serial.println(
-            psramFound()
-                ? "YES"
-                : "NO");
-
-        Serial.print(
-            "[CAMERA] Free PSRAM: ");
-
-        Serial.println(
-            ESP.getFreePsram());
-
-        Serial.print(
-            "[CAMERA] Free Heap: ");
-
-        Serial.println(
-            ESP.getFreeHeap());
-    }
-
-    // --------------------------------------------------------
-    // 12. MQTT
-    // --------------------------------------------------------
-
-    Serial.println(
-        "[SETUP] 12. MQTT begin");
-
-    mqtt.begin();
-
-    Serial.println(
-        "[SETUP] MQTT begin returned");
 
     // --------------------------------------------------------
     // DONE
@@ -835,19 +810,24 @@ void loop()
 {
     webConfig.handleClient();
 
-    if (!config.hasConfig())
-    {
-        delay(10);
-        return;
-    }
-
     mqtt.loop();
+
+    controller.tick();
 
     // --------------------------------------------------------
     // CAMERA STREAM (B starts, C stops and captures final image)
     // --------------------------------------------------------
 
     const uint32_t now = millis();
+
+    // B/C streaming is an idle-screen feature. Face steps stream on their own,
+    // and in the OTP step a stray B must not slow the keypad down.
+    if (cameraStreaming && !controller.isIdle())
+    {
+        cameraStreaming = false;
+        Serial.println("@CAMSTATE\tSTOPPED");
+        Serial.println("[CAMERA] Streaming stopped: lock left the idle screen");
+    }
 
     if (
         cameraStreaming &&
@@ -903,7 +883,7 @@ void loop()
         Serial.println(
             key);
 
-        if (key == 'B')
+        if (key == 'B' && controller.isIdle())
         {
             if (!cameraReady)
             {
@@ -917,7 +897,7 @@ void loop()
                 Serial.println("[CAMERA] Streaming started");
             }
         }
-        else if (key == 'C')
+        else if (key == 'C' && controller.isIdle())
         {
             if (!cameraReady)
             {

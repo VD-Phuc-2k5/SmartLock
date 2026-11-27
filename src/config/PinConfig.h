@@ -2,6 +2,10 @@
 
 #include <cstdint>
 
+// Pins verified on the ESP32-S3 N16R8 board (hw probe, 2026-11-27): LCD at I2C 0x27,
+// MFRC522 v2.0 on SPI, all 16 keypad keys. GPIO 0 is keypad row R4 (strapping pin:
+// do not hold a key in that row while resetting). The servo was removed from the
+// hardware; see door/DoorLock.h. GPIO 35-37 are taken by the octal PSRAM.
 namespace PinConfig
 {
     namespace Keypad
@@ -39,10 +43,6 @@ namespace PinConfig
         constexpr uint8_t BUZZER = 21;
     }
 
-    namespace Lock
-    {
-        constexpr uint8_t SERVO = 0;
-    }
 
     namespace Camera
     {

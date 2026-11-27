@@ -5,6 +5,8 @@
 #include <Arduino.h>
 #include <esp_camera.h>
 
+#include "sdkconfig.h"
+
 bool CameraService::begin()
 {
     if (initialized)
@@ -58,7 +60,7 @@ bool CameraService::begin()
         config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
     }
 
-    Serial.println("[CAMERA] Initializing OV2640...");
+    Serial.println("[CAMERA] Initializing...");
 
     const esp_err_t result = esp_camera_init(&config);
 
@@ -88,12 +90,19 @@ bool CameraService::begin()
             psramFound()
                 ? 12
                 : 15);
+
+#ifdef CONFIG_SMARTLOCK_CAMERA_ROTATE_180
+        // The camera on this board is mounted upside down; the face detector
+        // only finds upright faces, so rotate in the sensor (flip + mirror).
+        sensor->set_vflip(sensor, 1);
+        sensor->set_hmirror(sensor, 1);
+#endif
     }
 
     initialized = true;
     currentFrame = nullptr;
 
-    Serial.println("[CAMERA] OV2640 initialized");
+    Serial.printf("[CAMERA] Sensor PID 0x%04X initialized\n", sensor ? sensor->id.PID : 0);
 
     Serial.print("[CAMERA] PSRAM: ");
     Serial.println(
@@ -122,13 +131,8 @@ CameraFrame CameraService::capture()
 
     if (currentFrame != nullptr)
     {
-        Serial.println(
-            "[CAMERA] Releasing previous frame");
-
         release();
     }
-
-    Serial.println("[CAMERA] Capturing frame...");
 
     camera_fb_t *frame = esp_camera_fb_get();
 
@@ -153,10 +157,6 @@ CameraFrame CameraService::capture()
         return {};
     }
 
-    Serial.print("[CAMERA] Captured ");
-    Serial.print(currentFrame->len);
-    Serial.println(" bytes");
-
     return {
         .data = currentFrame->buf,
         .size = currentFrame->len
@@ -169,8 +169,6 @@ void CameraService::release()
     {
         return;
     }
-
-    Serial.println("[CAMERA] Releasing framebuffer");
 
     esp_camera_fb_return(currentFrame);
     currentFrame = nullptr;

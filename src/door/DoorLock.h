@@ -2,17 +2,19 @@
 
 #include "IDoorLock.h"
 
+// The servo was removed from the board, so there is no actuator yet: the lock
+// state is tracked and logged, and the LEDs/buzzer (AccessIndicator) show it.
+// A relay or electric strike can be added here without touching the states.
 class DoorLock : public IDoorLock
 {
 public:
-    void begin();
+    void begin() override;
 
-    void lock();
-    void unlock();
+    void lock() override;
+    void unlock() override;
+
+    bool isUnlocked() const { return unlocked; }
 
 private:
-    static constexpr int LOCK_POSITION = 0;
-    static constexpr int UNLOCK_POSITION = 90;
-
-    void writePosition(int position);
+    bool unlocked = false;
 };

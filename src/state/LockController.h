@@ -6,6 +6,8 @@
 #include "IdleState.h"
 #include "OtpVerifyState.h"
 #include "EnrollState.h"
+#include "FaceVerifyState.h"
+#include "FaceEnrollState.h"
 
 #include "../lcd/ILcd.h"
 #include "../mqtt/IMqttClient.h"
@@ -13,11 +15,13 @@
 #include "../config/AppConfig.h"
 #include "../indicator/AccessIndicator.h"
 #include "../door/DoorLock.h"
+#include "../face/FaceService.h"
 
 class LockController
 {
 public:
-    LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock);
+    LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock,
+                   FaceService &face);
 
     void setState(IState *state);
     void onKey(char key);
@@ -25,6 +29,10 @@ public:
     void onVerifyResult(bool valid);
     void onEnrollResult(bool ok);
     void onOtpReceived();
+    void tick();
+    bool isIdle() const { return current == &idleState; }
+    // Web/server capture request (topic face/capture), same as '#' in a face step.
+    void onFaceCapture();
     void requestNewOtp();
 
     void resetInput();
@@ -36,10 +44,15 @@ public:
     IOtpService &otp;
     AccessIndicator &indicator;
     DoorLock &doorLock;
+    FaceService &face;
 
     IdleState idleState;
     OtpVerifyState otpVerifyState;
     EnrollState enrollState;
+    FaceVerifyState faceVerifyState;
+    FaceEnrollState faceEnrollState;
+    // UID of the last scanned card, used by the face steps.
+    String pendingCardUid;
     bool verifyingForAccess = false;
 
 private:
