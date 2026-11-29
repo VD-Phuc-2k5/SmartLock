@@ -24,6 +24,7 @@
             go
             golangci-lint
             clang-tools
+            ruff
             cppcheck
             pyEnv
           ];

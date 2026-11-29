@@ -4,20 +4,42 @@
   "targets": {
     "dev": {
       "command": "tsx watch src/main.ts",
-      "options": { "cwd": "apps/server" }
+      "options": {
+        "cwd": "apps/server"
+      }
     },
     "build": {
       "command": "tsc -p tsconfig.json",
-      "options": { "cwd": "apps/server" }
+      "options": {
+        "cwd": "apps/server"
+      }
     },
     "start": {
       "command": "node dist/main.js",
-      "options": { "cwd": "apps/server" }
+      "options": {
+        "cwd": "apps/server"
+      }
     },
-    "webrtc": {
+    "lint": {
+      "command": "ruff check webrtc-camera.py",
+      "options": {
+        "cwd": "apps/server"
+      }
+    },
+    "format": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "$WEBRTC_PYTHON webrtc-camera.py",
+        "cwd": "apps/server",
+        "commands": [
+          "ruff check --fix webrtc-camera.py",
+          "ruff format webrtc-camera.py"
+        ],
+        "parallel": false
+      }
+    },
+    "format-check": {
+      "command": "ruff format --check webrtc-camera.py",
+      "options": {
         "cwd": "apps/server"
       }
     }
