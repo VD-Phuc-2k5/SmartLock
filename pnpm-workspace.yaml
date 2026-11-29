@@ -2,4 +2,7 @@ packages:
   - 'apps/*'
   - 'libs/*'
 allowBuilds:
+  esbuild: set this to true or false
   nx: true
+  sharp: false
+  unrs-resolver: false
