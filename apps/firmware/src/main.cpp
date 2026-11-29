@@ -15,7 +15,7 @@
 #include "door/DoorLock.h"
 #include "web/WebConfigService.h"
 #include "camera/CameraService.h"
-#include "serial/SerialCameraTransport.h"
+#include "camera/HttpCameraTransport.h"
 #include "face/FaceService.h"
 
 // ============================================================
@@ -34,7 +34,7 @@ RfidService rfid;
 AccessIndicator indicator;
 DoorLock doorLock;
 CameraService camera;
-SerialCameraTransport cameraTransport;
+HttpCameraTransport cameraTransport;
 FaceService face(camera, cameraTransport);
 
 static constexpr uint32_t CAMERA_STREAM_INTERVAL_MS = 100;
@@ -51,6 +51,23 @@ LockController controller(
     face);
 
 WebConfigService webConfig(config);
+
+// Set by the Wi-Fi task, handled in loop().
+enum class WifiResult : uint8_t
+{
+    Pending,
+    Connected,
+    Failed,
+};
+
+static volatile WifiResult g_wifiResult = WifiResult::Pending;
+static bool g_wifiHandled = false;
+static uint32_t g_setupApSince = 0;
+
+// Setup AP opened because the saved Wi-Fi failed: reboot to try again after
+// this long when nobody is on the setup page (e.g. the router was still
+// starting after a power cut).
+static constexpr uint32_t SETUP_AP_RETRY_MS = 5UL * 60UL * 1000UL;
 
 // ============================================================
 // WIFI
@@ -430,9 +447,8 @@ bool connectWifi()
             disconnectReasonName(
                 g_lastDisconnectReason));
 
-        // Stop retrying: auto-reconnect would log a disconnect event every few
-        // seconds from the WiFi task, which can land inside a binary @CAM frame
-        // on the shared serial link. Reboot or re-run setup to try again.
+        // Give up here: loop() then opens the setup AP so the Wi-Fi
+        // settings can be fixed (and reboots later to try again).
         WiFi.setAutoReconnect(false);
         WiFi.disconnect(true);
 
@@ -476,33 +492,11 @@ bool uploadCameraFrame(
         return false;
     }
 
-    Serial.print(
-        "[CAMERA] Sending ");
-
-    Serial.print(
-        size);
-
-    Serial.println(
-        " bytes via USB Serial...");
-
-    const bool sent =
-        cameraTransport.send(
-            data,
-            size,
-            finalCapture);
-
-    if (sent)
-    {
-        Serial.println(
-            "[CAMERA] Frame sent to Gateway");
-    }
-    else
-    {
-        Serial.println(
-            "[CAMERA] Serial send FAILED");
-    }
-
-    return sent;
+    // Uploaded over Wi-Fi in the background (HttpCameraTransport).
+    return cameraTransport.send(
+        data,
+        size,
+        finalCapture);
 }
 
 // ============================================================
@@ -514,8 +508,7 @@ void setup()
     Serial.begin(
         AppConfig::Uart::BAUD);
 
-    // The UART also carries binary camera frames; WiFi info logs come from
-    // another task and could land inside a frame.
+    // Keep the serial log readable (WiFi info logs are very chatty).
     esp_log_level_set("wifi", ESP_LOG_WARN);
 
     delay(1000);
@@ -568,6 +561,12 @@ void setup()
 
         Serial.println(
             config.get().mqttPort);
+
+        Serial.print(
+            "[SETUP] Server URL: ");
+
+        Serial.println(
+            config.get().serverUrl);
     }
     else
     {
@@ -638,12 +637,16 @@ void setup()
     // --------------------------------------------------------
     // 6b. CAMERA + FACE MODEL
     //
-    // Independent of WiFi: frames go over USB serial and the face
-    // model runs on this chip.
+    // The face model runs on this chip (no network needed). Frames for
+    // the web page are uploaded to the server over Wi-Fi when a server
+    // URL is set.
     // --------------------------------------------------------
 
     Serial.println(
         "[SETUP] 6b. Camera");
+
+    cameraTransport.begin(
+        config.get().serverUrl);
 
     cameraReady = camera.begin();
 
@@ -736,7 +739,7 @@ void setup()
         });
 
     // --------------------------------------------------------
-    // 8b. MQTT over USB serial (serial-mqtt-gateway.py)
+    // 8b. MQTT over Wi-Fi (connects once Wi-Fi is up)
     // --------------------------------------------------------
 
     Serial.println(
@@ -747,10 +750,8 @@ void setup()
     // --------------------------------------------------------
     // 9. WEB CONFIGURATION + WIFI (optional)
     //
-    // Nothing in the lock flow needs WiFi any more (MQTT and camera
-    // frames use USB serial). The setup page and WiFi are kept for the
-    // device network settings; a missing or failing WiFi no longer
-    // stops the lock from starting.
+    // MQTT and camera upload use Wi-Fi. A missing or failing Wi-Fi does
+    // not stop the lock from starting: the setup AP opens instead.
     // --------------------------------------------------------
 
     Serial.println(
@@ -778,10 +779,18 @@ void setup()
         xTaskCreate(
             [](void *)
             {
+                const bool ok = connectWifi();
+
                 Serial.println(
-                    connectWifi()
+                    ok
                         ? "[SETUP] WiFi OK"
                         : "[SETUP] WiFi FAILED (lock keeps running)");
+
+                g_wifiResult =
+                    ok
+                        ? WifiResult::Connected
+                        : WifiResult::Failed;
+
                 vTaskDelete(nullptr);
             },
             "wifi_connect",
@@ -815,8 +824,45 @@ void setup()
 // LOOP
 // ============================================================
 
+static void handleWifiResult()
+{
+    if (!g_wifiHandled && g_wifiResult != WifiResult::Pending)
+    {
+        g_wifiHandled = true;
+
+        if (g_wifiResult == WifiResult::Connected)
+        {
+            // Settings can be changed later at http://<board IP>/
+            webConfig.startOnNetwork();
+        }
+        else
+        {
+            Serial.println(
+                "[SETUP] Opening setup AP SmartLock-Setup (http://192.168.4.1) "
+                "to fix the Wi-Fi settings");
+
+            webConfig.startAccessPoint();
+
+            g_setupApSince = millis();
+        }
+    }
+
+    if (
+        g_setupApSince != 0 &&
+        millis() - g_setupApSince > SETUP_AP_RETRY_MS &&
+        WiFi.softAPgetStationNum() == 0 &&
+        controller.isIdle())
+    {
+        Serial.println("[SETUP] Nobody on the setup AP: rebooting to retry Wi-Fi");
+        delay(100);
+        ESP.restart();
+    }
+}
+
 void loop()
 {
+    handleWifiResult();
+
     webConfig.handleClient();
 
     mqtt.loop();
@@ -834,7 +880,7 @@ void loop()
     if (cameraStreaming && !controller.isIdle())
     {
         cameraStreaming = false;
-        Serial.println("@CAMSTATE\tSTOPPED");
+        cameraTransport.sendState("STOPPED");
         Serial.println("[CAMERA] Streaming stopped: lock left the idle screen");
     }
 
@@ -902,7 +948,7 @@ void loop()
             {
                 cameraStreaming = true;
                 lastCameraStreamAt = 0;
-                Serial.println("@CAMSTATE\tSTREAMING");
+                cameraTransport.sendState("STREAMING");
                 Serial.println("[CAMERA] Streaming started");
             }
         }
@@ -915,7 +961,7 @@ void loop()
             else if (cameraStreaming)
             {
                 cameraStreaming = false;
-                Serial.println("@CAMSTATE\tCAPTURING");
+                cameraTransport.sendState("CAPTURING");
                 Serial.println("[CAMERA] Stream stopped; capturing final image");
 
                 CameraFrame frame = camera.capture();
@@ -929,18 +975,18 @@ void loop()
 
                     if (saved)
                     {
-                        Serial.println("[CAMERA] Final image sent to gateway");
+                        Serial.println("[CAMERA] Final image queued for upload");
                     }
                     else
                     {
                         Serial.println("[CAMERA] Final image send FAILED");
-                        Serial.println("@CAMSTATE\tERROR");
+                        cameraTransport.sendState("ERROR");
                     }
                 }
                 else
                 {
                     Serial.println("[CAMERA] Final capture FAILED");
-                    Serial.println("@CAMSTATE\tERROR");
+                    cameraTransport.sendState("ERROR");
                 }
 
                 camera.release();

@@ -28,6 +28,15 @@ bool ConfigManager::load()
             "mqttPort",
             AppConfig::Mqtt::PORT);
 
+    config.mqttUser =
+        preferences.getString("mqttUser", "");
+
+    config.mqttPassword =
+        preferences.getString("mqttPass", "");
+
+    config.serverUrl =
+        preferences.getString("serverUrl", "");
+
     preferences.end();
 
     return config.isValid();
@@ -64,6 +73,18 @@ bool ConfigManager::save(
     preferences.putUShort(
         "mqttPort",
         newConfig.mqttPort);
+
+    preferences.putString(
+        "mqttUser",
+        newConfig.mqttUser);
+
+    preferences.putString(
+        "mqttPass",
+        newConfig.mqttPassword);
+
+    preferences.putString(
+        "serverUrl",
+        newConfig.serverUrl);
 
     preferences.end();
 

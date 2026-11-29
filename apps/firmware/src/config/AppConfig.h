@@ -57,7 +57,7 @@ namespace AppConfig
         constexpr float THRESHOLD = CONFIG_SMARTLOCK_FACE_THRESHOLD_PERMILLE / 1000.0f;
         constexpr unsigned SAMPLES = CONFIG_SMARTLOCK_FACE_SAMPLES;
         constexpr uint32_t TIMEOUT_MS = CONFIG_SMARTLOCK_FACE_TIMEOUT_MS;
-        // Preview frames streamed (@CAM) while a face step waits; each one is also
+        // Preview frames uploaded while a face step waits; each one is also
         // rated by the detector when auto capture is on.
         constexpr uint32_t PREVIEW_INTERVAL_MS = 100; // ~10 fps at 2 Mbps (a QVGA JPEG takes ~20 ms)
 #ifdef CONFIG_SMARTLOCK_FACE_AUTO_CAPTURE

@@ -8,7 +8,7 @@
 
 #include "../camera/CameraService.h"
 #include "../config/AppConfig.h"
-#include "../serial/SerialCameraTransport.h"
+#include "../camera/HttpCameraTransport.h"
 
 using face_auth::Quality;
 
@@ -22,7 +22,7 @@ namespace
     constexpr TickType_t LOCK_WAIT = pdMS_TO_TICKS(3000);
 }
 
-FaceService::FaceService(CameraService &camera, SerialCameraTransport &transport)
+FaceService::FaceService(CameraService &camera, HttpCameraTransport &transport)
     : camera(camera), transport(transport)
 {
     limits.min_face_px = AppConfig::Face::MIN_FACE_PX;
@@ -166,7 +166,7 @@ void FaceService::startSession(Action action, const String &uid, unsigned sample
     goodStreak = 0;
     haveQuality = false;
     lastPreviewAt = 0;
-    Serial.println("@CAMSTATE\tSTREAMING");
+    transport.sendState("STREAMING");
 }
 
 void FaceService::stopSession()
@@ -179,7 +179,7 @@ void FaceService::stopSession()
     active = false;
     manualPending = false;
     goodStreak = 0;
-    Serial.println("@CAMSTATE\tSTOPPED");
+    transport.sendState("STOPPED");
 }
 
 FaceService::Poll FaceService::poll(bool allowAuto)
@@ -219,7 +219,7 @@ FaceService::Poll FaceService::poll(bool allowAuto)
                 Serial.printf("[FACE] auto capture: width=%d bright=%.0f sharp=%.0f decode_ms=%lu detect_ms=%lu\n",
                               in.box[2] - in.box[0], in.brightness, in.sharpness,
                               static_cast<unsigned long>(in.decode_ms), static_cast<unsigned long>(in.detect_ms));
-                Serial.println("@CAMSTATE\tCAPTURING");
+                transport.sendState("CAPTURING");
                 transport.send(jobBuffer, jobLength, true);
                 lastPreviewAt = millis() + FINAL_HOLD_MS;
                 goodStreak = 0;
@@ -254,7 +254,7 @@ FaceService::Poll FaceService::poll(bool allowAuto)
         const CameraFrame frame = camera.capture();
         if (copyFrame(frame.data, frame.size))
         {
-            Serial.println("@CAMSTATE\tCAPTURING");
+            transport.sendState("CAPTURING");
             transport.send(frame.data, frame.size, true);
             lastPreviewAt = millis() + FINAL_HOLD_MS;
             goodStreak = 0;

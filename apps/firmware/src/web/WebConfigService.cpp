@@ -183,6 +183,40 @@ void WebConfigService::handleRoot()
 
     html += R"rawliteral(">
 
+        <label>MQTT Username</label>
+
+        <input
+            name="mqttUser"
+            autocomplete="off"
+            value=")rawliteral";
+
+    html += config.mqttUser;
+
+    html += R"rawliteral(">
+
+        <label>MQTT Password</label>
+
+        <input
+            type="password"
+            name="mqttPassword"
+            autocomplete="off"
+            value=")rawliteral";
+
+    html += config.mqttPassword;
+
+    html += R"rawliteral(">
+
+        <label>Server URL (camera, optional)</label>
+
+        <input
+            name="serverUrl"
+            placeholder="http://192.168.1.10:3000"
+            value=")rawliteral";
+
+    html += config.serverUrl;
+
+    html += R"rawliteral(">
+
         <button
             type="submit"
             class="submit">
@@ -235,6 +269,11 @@ void WebConfigService::handleSave()
     newConfig.ssid = server.arg("ssid");
     newConfig.password = server.arg("password");
     newConfig.mqttHost = server.arg("mqttHost");
+    newConfig.mqttHost.trim();
+    newConfig.mqttUser = server.arg("mqttUser");
+    newConfig.mqttPassword = server.arg("mqttPassword");
+    newConfig.serverUrl = server.arg("serverUrl");
+    newConfig.serverUrl.trim();
 
     long port = server.arg("mqttPort").toInt();
 
@@ -246,6 +285,12 @@ void WebConfigService::handleSave()
 
     Serial.print("[WEB] MQTT Port: ");
     Serial.println(port);
+
+    Serial.print("[WEB] MQTT User: ");
+    Serial.println(newConfig.mqttUser);
+
+    Serial.print("[WEB] Server URL: ");
+    Serial.println(newConfig.serverUrl);
 
     if (port < 1 || port > 65535)
     {
@@ -312,11 +357,10 @@ bool WebConfigService::begin()
 
     if (configManager.hasConfig())
     {
+        // The page is served on the home Wi-Fi once connected
+        // (startOnNetwork), or on the setup AP if Wi-Fi fails.
         Serial.println(
             "[WEB] Network configuration already exists");
-
-        Serial.println(
-            "[WEB] Setup AP skipped");
 
         Serial.println(
             "[WEB] ===== BEGIN END =====");
@@ -325,6 +369,12 @@ bool WebConfigService::begin()
     }
 
     Serial.println("[WEB] No network configuration");
+
+    return startAccessPoint();
+}
+
+bool WebConfigService::startAccessPoint()
+{
     Serial.println("[WEB] Starting Setup AP...");
 
     const char *apName = "SmartLock-Setup";
@@ -368,6 +418,29 @@ bool WebConfigService::begin()
     Serial.print("[WEB] IP: ");
     Serial.println(WiFi.softAPIP());
 
+    startServer();
+
+    Serial.println("[WEB] ===== BEGIN END =====");
+
+    return true;
+}
+
+void WebConfigService::startOnNetwork()
+{
+    startServer();
+
+    Serial.print("[WEB] Setup page: http://");
+    Serial.print(WiFi.localIP());
+    Serial.println("/");
+}
+
+void WebConfigService::startServer()
+{
+    if (serverStarted)
+    {
+        return;
+    }
+
     server.on(
         "/",
         HTTP_GET,
@@ -408,13 +481,15 @@ bool WebConfigService::begin()
 
     server.begin();
 
-    Serial.println("[WEB] Server started");
-    Serial.println("[WEB] ===== BEGIN END =====");
+    serverStarted = true;
 
-    return true;
+    Serial.println("[WEB] Server started");
 }
 
 void WebConfigService::handleClient()
 {
-    server.handleClient();
+    if (serverStarted)
+    {
+        server.handleClient();
+    }
 }
