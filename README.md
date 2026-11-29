@@ -1,0 +1,85 @@
+# SmartLock
+
+Khóa cửa thông minh: ESP32-S3 có camera, RFID MFRC522, LCD 1602, keypad.
+Nhận diện khuôn mặt chạy trực tiếp trên mạch (ESP-DL). Mạch giao tiếp với server qua MQTT (Wi-Fi).
+
+## Cấu trúc
+
+Nx monorepo, dùng pnpm.
+
+| Thư mục          | Mô tả                        | Cổng |
+| ---------------- | ---------------------------- | ---- |
+| `apps/client`    | Next.js (giao diện web)      | 3000 |
+| `apps/server`    | Node/TS, kết nối MQTT broker | 3001 |
+| `apps/server-go` | Bản viết lại bằng Go         | 3001 |
+| `apps/firmware`  | ESP-IDF 5.5.2 cho ESP32-S3   | –    |
+
+> `server` và `server-go` cùng dùng cổng 3001, chỉ chạy **một** server mỗi lần.
+
+## Môi trường
+
+```sh
+nix develop      # ESP-IDF 5.5.2, Node 22, pnpm, Python ($WEBRTC_PYTHON), go, golangci-lint
+pnpm install
+```
+
+`apps/client/.env.local`:
+
+```
+NEXT_PUBLIC_API_URL=http://localhost:3001
+NEXT_PUBLIC_WEBRTC_URL=http://localhost:8081
+```
+
+`apps/server/.env`:
+
+```
+MQTT_BROKER_URL=mqtt://<IP_VPS>:1883
+MQTT_USERNAME=smartlock
+MQTT_PASSWORD=<hỏi nhóm>
+MQTT_PROTOCOL_VERSION=3
+HTTP_PORT=3001
+WEBRTC_FRAME_URL=http://127.0.0.1:8081/frame
+WEBRTC_STATE_URL=http://127.0.0.1:8081/state
+```
+
+## Lệnh Nx
+
+```sh
+pnpm nx dev client                       # web :3000
+pnpm nx dev server                       # server Node :3001
+pnpm nx dev server-go                    # server Go :3001 (thay cho server)
+pnpm nx webrtc server                    # webrtc-camera.py :8081
+pnpm nx run-many -t dev webrtc --parallel  # chạy tất cả cùng lúc
+```
+
+`server-go` còn có các target: `lint`, `format`, `format-check`.
+
+## Firmware
+
+```sh
+cd apps/firmware
+idf.py build
+idf.py -p /dev/ttyACM0 -b 2000000 flash monitor   # Ctrl+] để thoát monitor
+```
+
+## Broker MQTT
+
+Mosquitto trên VPS, **chỉ hỗ trợ MQTT 3.1**. Khi dùng CLI phải thêm `-V mqttv31`, ví dụ:
+
+```sh
+mosquitto_sub -V mqttv31 -h <IP_VPS> -p 1883 -u smartlock -P <mật khẩu> -t '#' -v
+```
+
+## Vận hành mạch
+
+1. **Nguồn**: adapter 5V, tối thiểu 2A. Nguồn yếu sẽ làm mạch reset liên tục.
+   Cáp USB chỉ cần khi nạp firmware.
+2. **Mở cổng 3001** trong firewall NixOS (`networking.firewall.allowedTCPPorts = [ 3001 ];`).
+3. **Lấy IP laptop**: `ip -4 addr`, xem ở interface `wl*`.
+4. **Cài đặt lần đầu**:
+   - Kết nối Wi-Fi `SmartLock-Setup` (mật khẩu `12345678`), mở http://192.168.4.1
+   - Nhập Wi-Fi nhà (cùng mạng với laptop), MQTT host/port/user/pass,
+     và Server URL `http://<IP laptop>:3001`.
+5. **Sử dụng**:
+   - Quẹt thẻ RFID để mở khóa.
+   - Phím **B**: bật stream camera. Phím **C**: dừng stream và lưu ảnh chụp.
