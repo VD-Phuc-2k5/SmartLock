@@ -1,0 +1,34 @@
+# Thư mục thư viện / submodule / file sinh ra: clang-format bỏ qua (kể cả format-on-save trong nvim).
+# clang-format 18 chưa hiểu '**' nên ghi rõ từng tầng thư mục (tới 8 tầng).
+components/*
+components/*/*
+components/*/*/*
+components/*/*/*/*
+components/*/*/*/*/*
+components/*/*/*/*/*/*
+components/*/*/*/*/*/*/*
+components/*/*/*/*/*/*/*/*
+edge-ai/*
+edge-ai/*/*
+edge-ai/*/*/*
+edge-ai/*/*/*/*
+edge-ai/*/*/*/*/*
+edge-ai/*/*/*/*/*/*
+edge-ai/*/*/*/*/*/*/*
+edge-ai/*/*/*/*/*/*/*/*
+managed_components/*
+managed_components/*/*
+managed_components/*/*/*
+managed_components/*/*/*/*
+managed_components/*/*/*/*/*
+managed_components/*/*/*/*/*/*
+managed_components/*/*/*/*/*/*/*
+managed_components/*/*/*/*/*/*/*/*
+build/*
+build/*/*
+build/*/*/*
+build/*/*/*/*
+build/*/*/*/*/*
+build/*/*/*/*/*/*
+build/*/*/*/*/*/*/*
+build/*/*/*/*/*/*/*/*

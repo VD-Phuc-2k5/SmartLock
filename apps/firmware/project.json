@@ -12,6 +12,18 @@
     "monitor": {
       "command": "idf.py -p {args.port} monitor",
       "options": { "cwd": "apps/firmware" }
+    },
+    "lint": {
+      "command": "cppcheck --enable=warning,style,performance,portability --std=c++17 --language=c++ --inline-suppr --suppressions-list=cppcheck-suppressions.txt --error-exitcode=1 --quiet -I src src",
+      "options": { "cwd": "apps/firmware" }
+    },
+    "format": {
+      "command": "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format -i {} +",
+      "options": { "cwd": "apps/firmware" }
+    },
+    "format-check": {
+      "command": "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format --dry-run --Werror {} +",
+      "options": { "cwd": "apps/firmware" }
     }
   }
 }

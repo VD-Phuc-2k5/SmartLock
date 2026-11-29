@@ -1,0 +1,8 @@
+# Format C/C++ cho firmware (clang-format >= 18).
+# Microsoft style = 4 space, ngoặc nhọn xuống dòng (Allman), 120 cột,
+# đúng với kiểu code đang có trong src/, nên lần format đầu ít thay đổi.
+BasedOnStyle: Microsoft
+Standard: c++17
+ColumnLimit: 120
+# Không đổi thứ tự #include: Arduino/ESP-IDF đôi khi cần đúng thứ tự.
+SortIncludes: Never
