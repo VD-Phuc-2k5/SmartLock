@@ -2,9 +2,7 @@
 
 #include <WiFi.h>
 
-WebConfigService::WebConfigService(ConfigManager &manager)
-    : configManager(manager),
-      server(80)
+WebConfigService::WebConfigService(ConfigManager &manager) : configManager(manager), server(80)
 {
     Serial.println("[WEB] Constructor");
 }
@@ -294,34 +292,27 @@ void WebConfigService::handleSave()
 
     if (port < 1 || port > 65535)
     {
-        server.send(
-            400,
-            "text/html",
-            "<h2>Invalid MQTT port.</h2>"
-            "<a href=\"/\">Back</a>");
+        server.send(400, "text/html",
+                    "<h2>Invalid MQTT port.</h2>"
+                    "<a href=\"/\">Back</a>");
 
         return;
     }
 
-    newConfig.mqttPort =
-        static_cast<uint16_t>(port);
+    newConfig.mqttPort = static_cast<uint16_t>(port);
 
     if (!configManager.save(newConfig))
     {
-        server.send(
-            400,
-            "text/html",
-            "<h2>Invalid configuration.</h2>"
-            "<a href=\"/\">Back</a>");
+        server.send(400, "text/html",
+                    "<h2>Invalid configuration.</h2>"
+                    "<a href=\"/\">Back</a>");
 
         return;
     }
 
-    server.send(
-        200,
-        "text/html",
-        "<h2>Configuration saved.</h2>"
-        "<p>ESP32 is restarting...</p>");
+    server.send(200, "text/html",
+                "<h2>Configuration saved.</h2>"
+                "<p>ESP32 is restarting...</p>");
 
     Serial.println("[WEB] Configuration saved");
     Serial.println("[WEB] Restarting...");
@@ -337,11 +328,9 @@ void WebConfigService::handleReset()
 
     configManager.clear();
 
-    server.send(
-        200,
-        "text/html",
-        "<h2>Configuration cleared.</h2>"
-        "<p>ESP32 is restarting...</p>");
+    server.send(200, "text/html",
+                "<h2>Configuration cleared.</h2>"
+                "<p>ESP32 is restarting...</p>");
 
     Serial.println("[WEB] Configuration cleared");
     Serial.println("[WEB] Restarting...");
@@ -359,11 +348,9 @@ bool WebConfigService::begin()
     {
         // The page is served on the home Wi-Fi once connected
         // (startOnNetwork), or on the setup AP if Wi-Fi fails.
-        Serial.println(
-            "[WEB] Network configuration already exists");
+        Serial.println("[WEB] Network configuration already exists");
 
-        Serial.println(
-            "[WEB] ===== BEGIN END =====");
+        Serial.println("[WEB] ===== BEGIN END =====");
 
         return true;
     }
@@ -391,13 +378,7 @@ bool WebConfigService::startAccessPoint()
 
     Serial.println("[WEB] Calling softAP...");
 
-    bool started =
-        WiFi.softAP(
-            apName,
-            apPassword,
-            1,
-            false,
-            4);
+    bool started = WiFi.softAP(apName, apPassword, 1, false, 4);
 
     if (!started)
     {
@@ -441,43 +422,26 @@ void WebConfigService::startServer()
         return;
     }
 
-    server.on(
-        "/",
-        HTTP_GET,
-        [this]()
-        {
-            Serial.println("[WEB] GET /");
-            handleRoot();
-        });
+    server.on("/", HTTP_GET, [this]() {
+        Serial.println("[WEB] GET /");
+        handleRoot();
+    });
 
-    server.on(
-        "/save",
-        HTTP_POST,
-        [this]()
-        {
-            Serial.println("[WEB] POST /save");
-            handleSave();
-        });
+    server.on("/save", HTTP_POST, [this]() {
+        Serial.println("[WEB] POST /save");
+        handleSave();
+    });
 
-    server.on(
-        "/reset",
-        HTTP_POST,
-        [this]()
-        {
-            Serial.println("[WEB] POST /reset");
-            handleReset();
-        });
+    server.on("/reset", HTTP_POST, [this]() {
+        Serial.println("[WEB] POST /reset");
+        handleReset();
+    });
 
-    server.onNotFound(
-        [this]()
-        {
-            Serial.println("[WEB] 404");
+    server.onNotFound([this]() {
+        Serial.println("[WEB] 404");
 
-            server.send(
-                404,
-                "text/plain",
-                "Not found");
-        });
+        server.send(404, "text/plain", "Not found");
+    });
 
     server.begin();
 

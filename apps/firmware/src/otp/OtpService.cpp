@@ -11,10 +11,7 @@ void OtpService::setOtp(const char *otp, unsigned int length)
         return;
     }
 
-    unsigned int n =
-        length < AppConfig::Otp::LENGTH
-            ? length
-            : AppConfig::Otp::LENGTH;
+    unsigned int n = length < AppConfig::Otp::LENGTH ? length : AppConfig::Otp::LENGTH;
 
     std::memcpy(currentOtp, otp, n);
     currentOtp[n] = '\0';

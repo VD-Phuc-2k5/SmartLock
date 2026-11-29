@@ -8,11 +8,11 @@
 // driven low. Same wiring and key map that were verified with the hardware probe.
 class KeypadService : public IKeypad
 {
-public:
+  public:
     void begin() override;
     char readkey() override;
 
-private:
+  private:
     char scan() const;
 
     char stableKey = NO_KEY;

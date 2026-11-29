@@ -19,7 +19,7 @@
 // and the handlers run in loop() (same thread as the lock controller).
 class MqttClient : public IMqttClient
 {
-private:
+  private:
     struct Subscription
     {
         const char *topic;
@@ -35,9 +35,7 @@ private:
 
     ConfigManager &configManager;
 
-    Subscription subscriptions[
-        AppConfig::Mqtt::MAX_SUBSCRIPTIONS
-    ];
+    Subscription subscriptions[AppConfig::Mqtt::MAX_SUBSCRIPTIONS];
 
     uint8_t subscriptionCount = 0;
 
@@ -48,33 +46,25 @@ private:
 
     String clientId;
 
-    static void onEvent(
-        void *handlerArgs,
-        esp_event_base_t base,
-        int32_t eventId,
-        void *eventData);
+    static void onEvent(void *handlerArgs, esp_event_base_t base, int32_t eventId, void *eventData);
 
     void handleEvent(esp_mqtt_event_handle_t event);
 
-    void onMessage(
-        const char *topic,
-        const char *payload,
-        unsigned int length);
+    void onMessage(const char *topic, const char *payload, unsigned int length);
 
-public:
+  public:
     explicit MqttClient(ConfigManager &manager);
 
     void begin() override;
 
     void loop() override;
 
-    bool subscribe(
-        const char *topic,
-        MqttMessageHandler handler) override;
+    bool subscribe(const char *topic, MqttMessageHandler handler) override;
 
-    bool publish(
-        const char *topic,
-        const char *message) override;
+    bool publish(const char *topic, const char *message) override;
 
-    bool isConnected() const override { return connected; }
+    bool isConnected() const override
+    {
+        return connected;
+    }
 };

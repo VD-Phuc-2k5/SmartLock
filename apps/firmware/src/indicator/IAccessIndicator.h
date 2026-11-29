@@ -2,7 +2,7 @@
 
 class IAccessIndicator
 {
-public:
+  public:
     virtual void begin() = 0;
     virtual void locked() = 0;
     virtual void unlocked() = 0;

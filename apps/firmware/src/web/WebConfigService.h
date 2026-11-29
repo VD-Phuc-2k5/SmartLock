@@ -5,7 +5,7 @@
 
 class WebConfigService
 {
-private:
+  private:
     ConfigManager &configManager;
     WebServer server;
 
@@ -16,7 +16,7 @@ private:
 
     bool serverStarted = false;
 
-public:
+  public:
     explicit WebConfigService(ConfigManager &manager);
 
     // Opens the setup AP only when there is no saved config.

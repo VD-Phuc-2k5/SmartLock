@@ -20,7 +20,7 @@
 
 class LockController
 {
-public:
+  public:
     LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock,
                    FaceService &face);
 
@@ -31,7 +31,10 @@ public:
     void onEnrollResult(bool ok);
     void onOtpReceived();
     void tick();
-    bool isIdle() const { return current == &idleState; }
+    bool isIdle() const
+    {
+        return current == &idleState;
+    }
     // Web/server capture request (topic face/capture), same as '#' in a face step.
     void onFaceCapture();
     void requestNewOtp();
@@ -63,7 +66,7 @@ public:
     // LCD message + deny beep, then back to the idle screen.
     void showDenied(const char *message);
 
-private:
+  private:
     IState *current = nullptr;
     char input[AppConfig::Otp::LENGTH + 1] = {};
     uint8_t inputLength = 0;

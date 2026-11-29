@@ -4,7 +4,7 @@
 
 class IRfidService
 {
-public:
+  public:
     virtual ~IRfidService() = default;
 
     virtual void begin() = 0;

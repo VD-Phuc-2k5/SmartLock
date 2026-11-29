@@ -10,12 +10,12 @@
 // offline is only removed the next time it is scanned online.
 class CardCache
 {
-public:
+  public:
     bool contains(const String &uid);
     void add(const String &uid);
     void remove(const String &uid);
 
-private:
+  private:
     // NVS keys are at most 15 characters; a 7-byte UID "AA:BB:..." is 20.
     static String keyFor(const String &uid);
 };

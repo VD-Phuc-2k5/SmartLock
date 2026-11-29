@@ -11,7 +11,7 @@
 // the web capture button. '*' stops (the card then has no or fewer samples).
 class FaceEnrollState : public IState
 {
-public:
+  public:
     void onEnter(LockController &ctx) override;
     void onKey(LockController &ctx, char key) override;
     void onCard(LockController &ctx, const String &uid) override;
@@ -20,9 +20,12 @@ public:
     void onOtpReceived(LockController &ctx) override;
     void onTick(LockController &ctx) override;
 
-    void requestCapture() { captureRequested = true; }
+    void requestCapture()
+    {
+        captureRequested = true;
+    }
 
-private:
+  private:
     void handleResult(LockController &ctx, const face_auth::Result &result);
     void prompt(LockController &ctx, const char *hint = nullptr);
     void finish(LockController &ctx, const char *message, bool ok);

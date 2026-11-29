@@ -11,7 +11,7 @@ struct CameraFrame
 
 class ICamera
 {
-public:
+  public:
     virtual ~ICamera() = default;
 
     virtual bool begin() = 0;

@@ -27,8 +27,7 @@ void EnrollState::onCard(LockController &ctx, const String &uid)
 
     ctx.pendingCardUid = uid;
 
-    if (!ctx.mqtt.isConnected() ||
-        !ctx.mqtt.publish(AppConfig::Topics::CARD_ENROLL, uid.c_str()))
+    if (!ctx.mqtt.isConnected() || !ctx.mqtt.publish(AppConfig::Topics::CARD_ENROLL, uid.c_str()))
     {
         Serial.println("[ENROLL] No network");
         ctx.showDenied("No network");

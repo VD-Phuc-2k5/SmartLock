@@ -2,26 +2,20 @@
 
 #include <SPI.h>
 
-RfidService::RfidService()
-    : reader(PinConfig::Rfid::SS, PinConfig::Rfid::RST)
+RfidService::RfidService() : reader(PinConfig::Rfid::SS, PinConfig::Rfid::RST)
 {
 }
 
 void RfidService::begin()
 {
-    SPI.begin(
-        PinConfig::Rfid::SCK,
-        PinConfig::Rfid::MISO,
-        PinConfig::Rfid::MOSI,
-        PinConfig::Rfid::SS);
+    SPI.begin(PinConfig::Rfid::SCK, PinConfig::Rfid::MISO, PinConfig::Rfid::MOSI, PinConfig::Rfid::SS);
 
     reader.PCD_Init();
 }
 
 bool RfidService::isCardPresent()
 {
-    return reader.PICC_IsNewCardPresent() &&
-           reader.PICC_ReadCardSerial();
+    return reader.PICC_IsNewCardPresent() && reader.PICC_ReadCardSerial();
 }
 
 String RfidService::readUid()

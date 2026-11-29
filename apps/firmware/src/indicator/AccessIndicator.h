@@ -4,13 +4,13 @@
 
 class AccessIndicator : public IAccessIndicator
 {
-public:
+  public:
     void begin();
     void locked();
     void unlocked();
     void accessDenied();
     void off();
 
-private:
+  private:
     void beep(unsigned long duration);
 };

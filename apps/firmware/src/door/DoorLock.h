@@ -7,14 +7,17 @@
 // A relay or electric strike can be added here without touching the states.
 class DoorLock : public IDoorLock
 {
-public:
+  public:
     void begin() override;
 
     void lock() override;
     void unlock() override;
 
-    bool isUnlocked() const { return unlocked; }
+    bool isUnlocked() const
+    {
+        return unlocked;
+    }
 
-private:
+  private:
     bool unlocked = false;
 };

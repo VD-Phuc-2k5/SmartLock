@@ -75,8 +75,7 @@ void IdleState::onCard(LockController &ctx, const String &uid)
     ctx.pendingCardUid = uid;
     ctx.offlineAccess = false;
 
-    if (!ctx.mqtt.isConnected() ||
-        !ctx.mqtt.publish(AppConfig::Topics::CARD_VERIFY, uid.c_str()))
+    if (!ctx.mqtt.isConnected() || !ctx.mqtt.publish(AppConfig::Topics::CARD_VERIFY, uid.c_str()))
     {
         checkOffline(ctx);
         return;

@@ -4,7 +4,7 @@
 
 class OtpVerifyState : public IState
 {
-public:
+  public:
     void onEnter(LockController &ctx) override;
     void onKey(LockController &ctx, char key) override;
     void onCard(LockController &ctx, const String &uid) override;
@@ -14,7 +14,7 @@ public:
     void setForAccess(bool value);
     void onOtpReceived(LockController &ctx) override;
 
-private:
+  private:
     bool forAccess = false;
     bool waitingForDecision = false;
 };

@@ -4,7 +4,7 @@ constexpr char NO_KEY = '\0';
 
 class IKeypad
 {
-public:
+  public:
     virtual ~IKeypad() = default;
     virtual void begin() = 0;
     // Returns a key once when it is pressed, otherwise NO_KEY.
