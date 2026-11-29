@@ -14,36 +14,26 @@ bool ConfigManager::load()
         return false;
     }
 
-    config.ssid =
-        preferences.getString("ssid", "");
+    config.ssid = preferences.getString("ssid", "");
 
-    config.password =
-        preferences.getString("password", "");
+    config.password = preferences.getString("password", "");
 
-    config.mqttHost =
-        preferences.getString("mqttHost", "");
+    config.mqttHost = preferences.getString("mqttHost", "");
 
-    config.mqttPort =
-        preferences.getUShort(
-            "mqttPort",
-            AppConfig::Mqtt::PORT);
+    config.mqttPort = preferences.getUShort("mqttPort", AppConfig::Mqtt::PORT);
 
-    config.mqttUser =
-        preferences.getString("mqttUser", "");
+    config.mqttUser = preferences.getString("mqttUser", "");
 
-    config.mqttPassword =
-        preferences.getString("mqttPass", "");
+    config.mqttPassword = preferences.getString("mqttPass", "");
 
-    config.serverUrl =
-        preferences.getString("serverUrl", "");
+    config.serverUrl = preferences.getString("serverUrl", "");
 
     preferences.end();
 
     return config.isValid();
 }
 
-bool ConfigManager::save(
-    const NetworkConfig &newConfig)
+bool ConfigManager::save(const NetworkConfig &newConfig)
 {
     if (!newConfig.isValid())
     {
@@ -52,39 +42,24 @@ bool ConfigManager::save(
 
     if (!preferences.begin("network", false))
     {
-        Serial.println(
-            "[CONFIG] Failed to open Preferences for write");
+        Serial.println("[CONFIG] Failed to open Preferences for write");
 
         return false;
     }
 
-    preferences.putString(
-        "ssid",
-        newConfig.ssid);
+    preferences.putString("ssid", newConfig.ssid);
 
-    preferences.putString(
-        "password",
-        newConfig.password);
+    preferences.putString("password", newConfig.password);
 
-    preferences.putString(
-        "mqttHost",
-        newConfig.mqttHost);
+    preferences.putString("mqttHost", newConfig.mqttHost);
 
-    preferences.putUShort(
-        "mqttPort",
-        newConfig.mqttPort);
+    preferences.putUShort("mqttPort", newConfig.mqttPort);
 
-    preferences.putString(
-        "mqttUser",
-        newConfig.mqttUser);
+    preferences.putString("mqttUser", newConfig.mqttUser);
 
-    preferences.putString(
-        "mqttPass",
-        newConfig.mqttPassword);
+    preferences.putString("mqttPass", newConfig.mqttPassword);
 
-    preferences.putString(
-        "serverUrl",
-        newConfig.serverUrl);
+    preferences.putString("serverUrl", newConfig.serverUrl);
 
     preferences.end();
 
@@ -97,8 +72,7 @@ void ConfigManager::clear()
 {
     if (!preferences.begin("network", false))
     {
-        Serial.println(
-            "[CONFIG] Failed to open Preferences");
+        Serial.println("[CONFIG] Failed to open Preferences");
 
         return;
     }
@@ -108,8 +82,7 @@ void ConfigManager::clear()
 
     config = {};
 
-    Serial.println(
-        "[CONFIG] Configuration cleared");
+    Serial.println("[CONFIG] Configuration cleared");
 }
 
 bool ConfigManager::hasConfig() const
@@ -117,8 +90,7 @@ bool ConfigManager::hasConfig() const
     return config.isValid();
 }
 
-const NetworkConfig &
-ConfigManager::get() const
+const NetworkConfig &ConfigManager::get() const
 {
     return config;
 }

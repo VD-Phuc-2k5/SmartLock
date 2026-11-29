@@ -23,6 +23,8 @@
             pnpm
             go
             golangci-lint
+            clang-tools
+            cppcheck
             pyEnv
           ];
 

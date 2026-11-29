@@ -14,16 +14,15 @@ using face_auth::Quality;
 
 namespace
 {
-    constexpr size_t JOB_BUFFER_BYTES = 64 * 1024; // QVGA JPEG q12 is ~3-10 KB
-    constexpr uint32_t WORKER_STACK = 16 * 1024;
-    constexpr UBaseType_t WORKER_PRIORITY = 2;
-    constexpr BaseType_t WORKER_CORE = 0; // loop() runs on core 1
-    constexpr uint32_t FINAL_HOLD_MS = 1200;   // keep the analysed frame on screen
-    constexpr TickType_t LOCK_WAIT = pdMS_TO_TICKS(3000);
-}
+constexpr size_t JOB_BUFFER_BYTES = 64 * 1024; // QVGA JPEG q12 is ~3-10 KB
+constexpr uint32_t WORKER_STACK = 16 * 1024;
+constexpr UBaseType_t WORKER_PRIORITY = 2;
+constexpr BaseType_t WORKER_CORE = 0;    // loop() runs on core 1
+constexpr uint32_t FINAL_HOLD_MS = 1200; // keep the analysed frame on screen
+constexpr TickType_t LOCK_WAIT = pdMS_TO_TICKS(3000);
+} // namespace
 
-FaceService::FaceService(CameraService &camera, HttpCameraTransport &transport)
-    : camera(camera), transport(transport)
+FaceService::FaceService(CameraService &camera, HttpCameraTransport &transport) : camera(camera), transport(transport)
 {
     limits.min_face_px = AppConfig::Face::MIN_FACE_PX;
     limits.max_face_px = AppConfig::Face::MAX_FACE_PX;
@@ -48,10 +47,9 @@ bool FaceService::begin(bool cameraReady)
     results = xQueueCreate(1, sizeof(JobResult));
     authLock = xSemaphoreCreateMutex();
     jobBuffer = static_cast<uint8_t *>(heap_caps_malloc(JOB_BUFFER_BYTES, MALLOC_CAP_SPIRAM));
-    const bool started =
-        err == ESP_OK && jobs && results && authLock && jobBuffer &&
-        xTaskCreatePinnedToCore(workerMain, "face_ai", WORKER_STACK, this, WORKER_PRIORITY, nullptr,
-                                WORKER_CORE) == pdPASS;
+    const bool started = err == ESP_OK && jobs && results && authLock && jobBuffer &&
+                         xTaskCreatePinnedToCore(workerMain, "face_ai", WORKER_STACK, this, WORKER_PRIORITY, nullptr,
+                                                 WORKER_CORE) == pdPASS;
     available = started;
     Serial.printf("[FACE] Model %s (%s), threshold %.3f, auto capture %s, AI task on core %d\n",
                   available ? "ready" : "FAILED", esp_err_to_name(err), AppConfig::Face::THRESHOLD,
@@ -63,16 +61,26 @@ const char *FaceService::hint(Quality quality)
 {
     switch (quality)
     {
-    case Quality::Ok: return "Hold still";
-    case Quality::DecodeError: return "Cam error";
-    case Quality::NoFace: return "Look here";
-    case Quality::MultipleFaces: return "Only 1 face";
-    case Quality::TooSmall: return "Move closer";
-    case Quality::TooLarge: return "Move back";
-    case Quality::OffCenter: return "Center face";
-    case Quality::TooDark: return "More light";
-    case Quality::TooBright: return "Too bright";
-    case Quality::Blurry: return "Hold still";
+    case Quality::Ok:
+        return "Hold still";
+    case Quality::DecodeError:
+        return "Cam error";
+    case Quality::NoFace:
+        return "Look here";
+    case Quality::MultipleFaces:
+        return "Only 1 face";
+    case Quality::TooSmall:
+        return "Move closer";
+    case Quality::TooLarge:
+        return "Move back";
+    case Quality::OffCenter:
+        return "Center face";
+    case Quality::TooDark:
+        return "More light";
+    case Quality::TooBright:
+        return "Too bright";
+    case Quality::Blurry:
+        return "Hold still";
     }
     return "Look here";
 }
@@ -112,9 +120,8 @@ void FaceService::runJob(const Job &job, JobResult &out)
         out.inspection = auth.inspect(jobBuffer, job.length, limits);
         break;
     case JobType::CaptureKept:
-        out.result = job.action == Action::Verify
-                         ? auth.verify_inspected(job.uid, AppConfig::Face::THRESHOLD)
-                         : auth.enroll_inspected(job.uid, job.sample);
+        out.result = job.action == Action::Verify ? auth.verify_inspected(job.uid, AppConfig::Face::THRESHOLD)
+                                                  : auth.enroll_inspected(job.uid, job.sample);
         break;
     case JobType::CaptureFrame:
         out.result = job.action == Action::Verify
@@ -204,9 +211,9 @@ FaceService::Poll FaceService::poll(bool allowAuto)
             {
                 Serial.printf("[FACE] hint=%s quality=%s faces=%u width=%d bright=%.0f sharp=%.0f "
                               "decode_ms=%lu detect_ms=%lu\n",
-                              hint(in.quality), face_auth::to_string(in.quality), in.faces,
-                              in.box[2] - in.box[0], in.brightness, in.sharpness,
-                              static_cast<unsigned long>(in.decode_ms), static_cast<unsigned long>(in.detect_ms));
+                              hint(in.quality), face_auth::to_string(in.quality), in.faces, in.box[2] - in.box[0],
+                              in.brightness, in.sharpness, static_cast<unsigned long>(in.decode_ms),
+                              static_cast<unsigned long>(in.detect_ms));
             }
             haveQuality = true;
             lastQuality = in.quality;
@@ -234,10 +241,9 @@ FaceService::Poll FaceService::poll(bool allowAuto)
             out.result = done.result;
             haveQuality = false; // show the next hint again after a capture
             Serial.printf("[FACE] %s%s uid=%s status=%s faces=%u score=%.3f ai_ms=%lu\n",
-                          sessionAction == Action::Verify ? "verify" : "enroll",
-                          out.automatic ? "(auto)" : "", sessionUid.c_str(),
-                          face_auth::to_string(done.result.status), done.result.faces, done.result.score,
-                          static_cast<unsigned long>(done.ms));
+                          sessionAction == Action::Verify ? "verify" : "enroll", out.automatic ? "(auto)" : "",
+                          sessionUid.c_str(), face_auth::to_string(done.result.status), done.result.faces,
+                          done.result.score, static_cast<unsigned long>(done.ms));
         }
         if (out.done || out.captureStarted)
         {
@@ -297,8 +303,7 @@ unsigned FaceService::samples(const String &uid)
 
 void FaceService::trim(const String &uid, unsigned keep)
 {
-    if (!available || keep >= face_auth::FaceAuth::kMaxSamples ||
-        xSemaphoreTake(authLock, LOCK_WAIT) != pdTRUE)
+    if (!available || keep >= face_auth::FaceAuth::kMaxSamples || xSemaphoreTake(authLock, LOCK_WAIT) != pdTRUE)
     {
         return;
     }

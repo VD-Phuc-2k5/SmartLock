@@ -24,7 +24,7 @@ class HttpCameraTransport;
 // The analysed frame is uploaded as the final capture for the web page.
 class FaceService
 {
-public:
+  public:
     enum class Action : uint8_t
     {
         Verify,
@@ -44,13 +44,22 @@ public:
     FaceService(CameraService &camera, HttpCameraTransport &transport);
 
     bool begin(bool cameraReady);
-    bool ready() const { return available; }
+    bool ready() const
+    {
+        return available;
+    }
 
     void startSession(Action action, const String &uid, unsigned sample = 0);
-    void setSample(unsigned sample) { sessionSample = sample; }
+    void setSample(unsigned sample)
+    {
+        sessionSample = sample;
+    }
     void stopSession();
     // Manual capture ('#' or web): taken on the next poll() when the AI task is free.
-    void requestCapture() { manualPending = true; }
+    void requestCapture()
+    {
+        manualPending = true;
+    }
     // allowAuto=false keeps previewing and rating without capturing.
     Poll poll(bool allowAuto = true);
 
@@ -61,7 +70,7 @@ public:
     // Short user hint for a quality result (fits the 16-character LCD with a prefix).
     static const char *hint(face_auth::Quality quality);
 
-private:
+  private:
     enum class JobType : uint8_t
     {
         Inspect,      // rate jobBuffer, keep the decoded frame when it is good

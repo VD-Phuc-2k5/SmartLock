@@ -9,15 +9,14 @@ using face_auth::Status;
 
 namespace
 {
-    const char *const POSES[] = {"straight", "turn left", "turn right", "up a bit", "down a bit"};
+const char *const POSES[] = {"straight", "turn left", "turn right", "up a bit", "down a bit"};
 }
 
 void FaceEnrollState::onEnter(LockController &ctx)
 {
     sample = 0;
     captureRequested = false;
-    Serial.printf("[FACE] Enrolling %u samples for card %s: %s\n", AppConfig::Face::SAMPLES,
-                  ctx.pendingCardUid.c_str(),
+    Serial.printf("[FACE] Enrolling %u samples for card %s: %s\n", AppConfig::Face::SAMPLES, ctx.pendingCardUid.c_str(),
                   AppConfig::Face::AUTO_CAPTURE ? "auto capture, # to force" : "press # or web capture");
     if (!ctx.face.ready())
     {
@@ -34,8 +33,8 @@ void FaceEnrollState::onEnter(LockController &ctx)
 // Line 1: sample counter + quality hint, line 2: the pose for this sample.
 void FaceEnrollState::prompt(LockController &ctx, const char *hint)
 {
-    static const char *const POSE_LINES[] = {"Look straight", "Turn left a bit", "Turn right a bit",
-                                             "Chin up a bit", "Chin down a bit"};
+    static const char *const POSE_LINES[] = {"Look straight", "Turn left a bit", "Turn right a bit", "Chin up a bit",
+                                             "Chin down a bit"};
     char line[17];
     snprintf(line, sizeof(line), "F%u/%u %-11s", sample + 1, AppConfig::Face::SAMPLES,
              hint != nullptr ? hint : "Look here");

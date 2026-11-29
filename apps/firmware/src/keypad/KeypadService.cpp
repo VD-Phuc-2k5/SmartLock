@@ -7,26 +7,23 @@
 
 namespace
 {
-    constexpr char KEYS[AppConfig::Keypad::ROWS][AppConfig::Keypad::COLS] = {
-        {'A', 'B', 'C', 'D'},
-        {'3', '6', '9', '#'},
-        {'2', '5', '8', '0'},
-        {'1', '4', '7', '*'}};
+constexpr char KEYS[AppConfig::Keypad::ROWS][AppConfig::Keypad::COLS] = {
+    {'A', 'B', 'C', 'D'}, {'3', '6', '9', '#'}, {'2', '5', '8', '0'}, {'1', '4', '7', '*'}};
 
-    constexpr uint8_t ROW_PINS[AppConfig::Keypad::ROWS] = {
-        PinConfig::Keypad::R1,
-        PinConfig::Keypad::R2,
-        PinConfig::Keypad::R3,
-        PinConfig::Keypad::R4,
-    };
+constexpr uint8_t ROW_PINS[AppConfig::Keypad::ROWS] = {
+    PinConfig::Keypad::R1,
+    PinConfig::Keypad::R2,
+    PinConfig::Keypad::R3,
+    PinConfig::Keypad::R4,
+};
 
-    constexpr uint8_t COL_PINS[AppConfig::Keypad::COLS] = {
-        PinConfig::Keypad::C1,
-        PinConfig::Keypad::C2,
-        PinConfig::Keypad::C3,
-        PinConfig::Keypad::C4,
-    };
-}
+constexpr uint8_t COL_PINS[AppConfig::Keypad::COLS] = {
+    PinConfig::Keypad::C1,
+    PinConfig::Keypad::C2,
+    PinConfig::Keypad::C3,
+    PinConfig::Keypad::C4,
+};
+} // namespace
 
 void KeypadService::begin()
 {

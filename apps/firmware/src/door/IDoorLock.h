@@ -2,7 +2,7 @@
 
 class IDoorLock
 {
-public:
+  public:
     virtual ~IDoorLock() = default;
 
     virtual void begin() = 0;

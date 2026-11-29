@@ -42,13 +42,7 @@ static uint32_t lastCameraStreamAt = 0;
 static bool cameraReady = false;
 static bool cameraStreaming = false;
 
-LockController controller(
-    lcd,
-    mqtt,
-    otp,
-    indicator,
-    doorLock,
-    face);
+LockController controller(lcd, mqtt, otp, indicator, doorLock, face);
 
 WebConfigService webConfig(config);
 
@@ -75,30 +69,23 @@ static constexpr uint32_t SETUP_AP_RETRY_MS = 5UL * 60UL * 1000UL;
 
 static volatile uint8_t g_lastDisconnectReason = 0;
 
-static void onWifiEvent(
-    WiFiEvent_t event,
-    WiFiEventInfo_t info)
+static void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info)
 {
     switch (event)
     {
     case ARDUINO_EVENT_WIFI_STA_CONNECTED:
-        Serial.println(
-            "[WIFI][EVT] Associated with AP");
+        Serial.println("[WIFI][EVT] Associated with AP");
         break;
 
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-        g_lastDisconnectReason =
-            info.wifi_sta_disconnected.reason;
+        g_lastDisconnectReason = info.wifi_sta_disconnected.reason;
 
-        Serial.printf(
-            "[WIFI][EVT] Disconnected, reason=%u\n",
-            g_lastDisconnectReason);
+        Serial.printf("[WIFI][EVT] Disconnected, reason=%u\n", g_lastDisconnectReason);
 
         break;
 
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
-        Serial.println(
-            "[WIFI][EVT] Got IP");
+        Serial.println("[WIFI][EVT] Got IP");
         break;
 
     default:
@@ -106,8 +93,7 @@ static void onWifiEvent(
     }
 }
 
-static const char *authModeName(
-    wifi_auth_mode_t m)
+static const char *authModeName(wifi_auth_mode_t m)
 {
     switch (m)
     {
@@ -140,8 +126,7 @@ static const char *authModeName(
     }
 }
 
-static const char *disconnectReasonName(
-    uint8_t r)
+static const char *disconnectReasonName(uint8_t r)
 {
     switch (r)
     {
@@ -176,23 +161,17 @@ static const char *disconnectReasonName(
 
 bool connectWifi()
 {
-    const NetworkConfig &networkConfig =
-        config.get();
+    const NetworkConfig &networkConfig = config.get();
 
-    Serial.println(
-        "[WIFI] Connecting...");
+    Serial.println("[WIFI] Connecting...");
 
-    Serial.print(
-        "[WIFI] SSID: ");
+    Serial.print("[WIFI] SSID: ");
 
-    Serial.println(
-        networkConfig.ssid);
+    Serial.println(networkConfig.ssid);
 
-    Serial.print(
-        "[WIFI] Password length: ");
+    Serial.print("[WIFI] Password length: ");
 
-    Serial.println(
-        networkConfig.password.length());
+    Serial.println(networkConfig.password.length());
 
     // Reset sach trang thai WiFi
     // tranh con sot tu che do AP / lan thu truoc
@@ -201,9 +180,7 @@ bool connectWifi()
 
     WiFi.persistent(false);
 
-    WiFi.disconnect(
-        true,
-        true);
+    WiFi.disconnect(true, true);
 
     delay(200);
 
@@ -223,44 +200,29 @@ bool connectWifi()
     // SCAN
     // --------------------------------------------------------
 
-    Serial.println(
-        "[WIFI] Scanning networks...");
+    Serial.println("[WIFI] Scanning networks...");
 
-    const int found =
-        WiFi.scanNetworks();
+    const int found = WiFi.scanNetworks();
 
-    Serial.printf(
-        "[WIFI] Found %d networks\n",
-        found);
+    Serial.printf("[WIFI] Found %d networks\n", found);
 
     int bestIdx = -1;
     int bestRssi = -1000;
 
     for (int i = 0; i < found; i++)
     {
-        Serial.printf(
-            "[SCAN] %s | RSSI: %d | CH: %d | %s\n",
-            WiFi.SSID(i).c_str(),
-            static_cast<int>(WiFi.RSSI(i)),
-            static_cast<int>(WiFi.channel(i)),
-            authModeName(
-                WiFi.encryptionType(i)));
+        Serial.printf("[SCAN] %s | RSSI: %d | CH: %d | %s\n", WiFi.SSID(i).c_str(), static_cast<int>(WiFi.RSSI(i)),
+                      static_cast<int>(WiFi.channel(i)), authModeName(WiFi.encryptionType(i)));
 
-        if (
-            WiFi.SSID(i) ==
-                networkConfig.ssid &&
-            WiFi.RSSI(i) > bestRssi)
+        if (WiFi.SSID(i) == networkConfig.ssid && WiFi.RSSI(i) > bestRssi)
         {
-            bestRssi =
-                WiFi.RSSI(i);
+            bestRssi = WiFi.RSSI(i);
 
             bestIdx = i;
         }
     }
 
-    uint8_t bssid[6] = {
-        0
-    };
+    uint8_t bssid[6] = {0};
 
     int32_t channel = 0;
 
@@ -268,84 +230,60 @@ bool connectWifi()
 
     if (bestIdx >= 0)
     {
-        const wifi_auth_mode_t auth =
-            WiFi.encryptionType(
-                bestIdx);
+        const wifi_auth_mode_t auth = WiFi.encryptionType(bestIdx);
 
-        memcpy(
-            bssid,
-            WiFi.BSSID(bestIdx),
-            6);
+        memcpy(bssid, WiFi.BSSID(bestIdx), 6);
 
-        channel =
-            WiFi.channel(bestIdx);
+        channel = WiFi.channel(bestIdx);
 
         haveTarget = true;
 
-        Serial.printf(
-            "[WIFI] Target AP: "
-            "%02X:%02X:%02X:%02X:%02X:%02X "
-            "CH %d RSSI %d Auth: %s\n",
-            bssid[0],
-            bssid[1],
-            bssid[2],
-            bssid[3],
-            bssid[4],
-            bssid[5],
-            (int)channel,
-            bestRssi,
-            authModeName(auth));
+        Serial.printf("[WIFI] Target AP: "
+                      "%02X:%02X:%02X:%02X:%02X:%02X "
+                      "CH %d RSSI %d Auth: %s\n",
+                      bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], (int)channel, bestRssi,
+                      authModeName(auth));
 
-        if (
-            auth ==
-            WIFI_AUTH_WPA2_ENTERPRISE)
+        if (auth == WIFI_AUTH_WPA2_ENTERPRISE)
         {
-            Serial.println(
-                "[WIFI] ERROR: mang dung 802.1X "
-                "(user/pass dang nhap), "
-                "WiFi.begin(ssid, pass) KHONG ho tro. "
-                "Hay dung WiFi khac "
-                "(hotspot dien thoai) "
-                "hoac code WPA2-Enterprise.");
+            Serial.println("[WIFI] ERROR: mang dung 802.1X "
+                           "(user/pass dang nhap), "
+                           "WiFi.begin(ssid, pass) KHONG ho tro. "
+                           "Hay dung WiFi khac "
+                           "(hotspot dien thoai) "
+                           "hoac code WPA2-Enterprise.");
 
             WiFi.scanDelete();
 
             return false;
         }
 
-        if (
-            auth != WIFI_AUTH_OPEN &&
-            networkConfig.password.length() == 0)
+        if (auth != WIFI_AUTH_OPEN && networkConfig.password.length() == 0)
         {
-            Serial.println(
-                "[WIFI] ERROR: mang co mat khau "
-                "nhung password dang TRONG. "
-                "Vao trang cau hinh "
-                "(SmartLock-Setup) "
-                "nhap lai password.");
+            Serial.println("[WIFI] ERROR: mang co mat khau "
+                           "nhung password dang TRONG. "
+                           "Vao trang cau hinh "
+                           "(SmartLock-Setup) "
+                           "nhap lai password.");
 
             WiFi.scanDelete();
 
             return false;
         }
 
-        if (
-            auth == WIFI_AUTH_OPEN &&
-            networkConfig.password.length() > 0)
+        if (auth == WIFI_AUTH_OPEN && networkConfig.password.length() > 0)
         {
-            Serial.println(
-                "[WIFI] WARN: mang OPEN "
-                "nhung co password -> "
-                "bo qua password");
+            Serial.println("[WIFI] WARN: mang OPEN "
+                           "nhung co password -> "
+                           "bo qua password");
         }
     }
     else
     {
-        Serial.println(
-            "[WIFI] WARN: khong thay SSID "
-            "trong ket qua scan "
-            "(sai ten SSID? "
-            "SSID co dau cach/ky tu thua?)");
+        Serial.println("[WIFI] WARN: khong thay SSID "
+                       "trong ket qua scan "
+                       "(sai ten SSID? "
+                       "SSID co dau cach/ky tu thua?)");
     }
 
     WiFi.scanDelete();
@@ -354,98 +292,61 @@ bool connectWifi()
     // CONNECT
     // --------------------------------------------------------
 
-    const char *pass =
-        networkConfig.password.length() > 0
-            ? networkConfig.password.c_str()
-            : nullptr;
+    const char *pass = networkConfig.password.length() > 0 ? networkConfig.password.c_str() : nullptr;
 
     constexpr int MAX_ATTEMPTS = 3;
 
-    constexpr uint32_t
-        ATTEMPT_TIMEOUT_MS = AppConfig::Wifi::TIMEOUT_MS;
+    constexpr uint32_t ATTEMPT_TIMEOUT_MS = AppConfig::Wifi::TIMEOUT_MS;
 
     WiFi.setAutoReconnect(true);
 
-    for (
-        int attempt = 1;
-        attempt <= MAX_ATTEMPTS;
-        attempt++)
+    for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)
     {
-        Serial.printf(
-            "[WIFI] Attempt %d/%d\n",
-            attempt,
-            MAX_ATTEMPTS);
+        Serial.printf("[WIFI] Attempt %d/%d\n", attempt, MAX_ATTEMPTS);
 
         if (attempt > 1)
         {
-            WiFi.disconnect(
-                false,
-                false);
+            WiFi.disconnect(false, false);
 
             delay(500);
         }
 
         g_lastDisconnectReason = 0;
 
-        if (
-            attempt == 1 &&
-            haveTarget)
+        if (attempt == 1 && haveTarget)
         {
-            WiFi.begin(
-                networkConfig.ssid.c_str(),
-                pass,
-                channel,
-                bssid,
-                true);
+            WiFi.begin(networkConfig.ssid.c_str(), pass, channel, bssid, true);
         }
         else
         {
-            WiFi.begin(
-                networkConfig.ssid.c_str(),
-                pass);
+            WiFi.begin(networkConfig.ssid.c_str(), pass);
         }
 
-        const unsigned long start =
-            millis();
+        const unsigned long start = millis();
 
-        while (
-            WiFi.status() != WL_CONNECTED &&
-            millis() - start <
-                ATTEMPT_TIMEOUT_MS)
+        while (WiFi.status() != WL_CONNECTED && millis() - start < ATTEMPT_TIMEOUT_MS)
         {
             delay(250);
         }
 
-        if (
-            WiFi.status() ==
-            WL_CONNECTED)
+        if (WiFi.status() == WL_CONNECTED)
         {
             break;
         }
 
-        Serial.printf(
-            "[WIFI] Attempt %d timeout, "
-            "status=%d, "
-            "last reason=%u (%s)\n",
-            attempt,
-            (int)WiFi.status(),
-            g_lastDisconnectReason,
-            disconnectReasonName(
-                g_lastDisconnectReason));
+        Serial.printf("[WIFI] Attempt %d timeout, "
+                      "status=%d, "
+                      "last reason=%u (%s)\n",
+                      attempt, (int)WiFi.status(), g_lastDisconnectReason,
+                      disconnectReasonName(g_lastDisconnectReason));
     }
 
-    if (
-        WiFi.status() !=
-        WL_CONNECTED)
+    if (WiFi.status() != WL_CONNECTED)
     {
-        Serial.printf(
-            "[WIFI] Connection FAILED, "
-            "status=%d, "
-            "reason=%u (%s)\n",
-            (int)WiFi.status(),
-            g_lastDisconnectReason,
-            disconnectReasonName(
-                g_lastDisconnectReason));
+        Serial.printf("[WIFI] Connection FAILED, "
+                      "status=%d, "
+                      "reason=%u (%s)\n",
+                      (int)WiFi.status(), g_lastDisconnectReason, disconnectReasonName(g_lastDisconnectReason));
 
         // Give up here: loop() then opens the setup AP so the Wi-Fi
         // settings can be fixed (and reboots later to try again).
@@ -455,20 +356,15 @@ bool connectWifi()
         return false;
     }
 
-    Serial.println(
-        "[WIFI] Connected");
+    Serial.println("[WIFI] Connected");
 
-    Serial.print(
-        "[WIFI] IP: ");
+    Serial.print("[WIFI] IP: ");
 
-    Serial.println(
-        WiFi.localIP());
+    Serial.println(WiFi.localIP());
 
-    Serial.print(
-        "[WIFI] RSSI: ");
+    Serial.print("[WIFI] RSSI: ");
 
-    Serial.println(
-        WiFi.RSSI());
+    Serial.println(WiFi.RSSI());
 
     return true;
 }
@@ -477,26 +373,17 @@ bool connectWifi()
 // CAMERA UPLOAD
 // ============================================================
 
-bool uploadCameraFrame(
-    const uint8_t *data,
-    size_t size,
-    bool finalCapture = false)
+bool uploadCameraFrame(const uint8_t *data, size_t size, bool finalCapture = false)
 {
-    if (
-        data == nullptr ||
-        size == 0)
+    if (data == nullptr || size == 0)
     {
-        Serial.println(
-            "[CAMERA] Invalid frame");
+        Serial.println("[CAMERA] Invalid frame");
 
         return false;
     }
 
     // Uploaded over Wi-Fi in the background (HttpCameraTransport).
-    return cameraTransport.send(
-        data,
-        size,
-        finalCapture);
+    return cameraTransport.send(data, size, finalCapture);
 }
 
 // ============================================================
@@ -505,8 +392,7 @@ bool uploadCameraFrame(
 
 void setup()
 {
-    Serial.begin(
-        AppConfig::Uart::BAUD);
+    Serial.begin(AppConfig::Uart::BAUD);
 
     // Keep the serial log readable (WiFi info logs are very chatty).
     esp_log_level_set("wifi", ESP_LOG_WARN);
@@ -515,124 +401,97 @@ void setup()
 
     Serial.println();
 
-    Serial.println(
-        "================================");
+    Serial.println("================================");
 
-    Serial.println(
-        "       SMART LOCK BOOT");
+    Serial.println("       SMART LOCK BOOT");
 
-    Serial.println(
-        "================================");
+    Serial.println("================================");
 
     // Why did the previous run end? (panic, watchdog, brownout, power-on...)
-    Serial.printf(
-        "[SETUP] Reset reason: %d\n",
-        static_cast<int>(esp_reset_reason()));
+    Serial.printf("[SETUP] Reset reason: %d\n", static_cast<int>(esp_reset_reason()));
 
     // --------------------------------------------------------
     // 1. CONFIG
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 1. ConfigManager");
+    Serial.println("[SETUP] 1. ConfigManager");
 
-    const bool hasConfig =
-        config.begin();
+    const bool hasConfig = config.begin();
 
     if (hasConfig)
     {
-        Serial.println(
-            "[SETUP] Network configuration loaded");
+        Serial.println("[SETUP] Network configuration loaded");
 
-        Serial.print(
-            "[SETUP] SSID: ");
+        Serial.print("[SETUP] SSID: ");
 
-        Serial.println(
-            config.get().ssid);
+        Serial.println(config.get().ssid);
 
-        Serial.print(
-            "[SETUP] MQTT Host: ");
+        Serial.print("[SETUP] MQTT Host: ");
 
-        Serial.println(
-            config.get().mqttHost);
+        Serial.println(config.get().mqttHost);
 
-        Serial.print(
-            "[SETUP] MQTT Port: ");
+        Serial.print("[SETUP] MQTT Port: ");
 
-        Serial.println(
-            config.get().mqttPort);
+        Serial.println(config.get().mqttPort);
 
-        Serial.print(
-            "[SETUP] Server URL: ");
+        Serial.print("[SETUP] Server URL: ");
 
-        Serial.println(
-            config.get().serverUrl);
+        Serial.println(config.get().serverUrl);
     }
     else
     {
-        Serial.println(
-            "[SETUP] No valid network configuration");
+        Serial.println("[SETUP] No valid network configuration");
     }
 
     // --------------------------------------------------------
     // 2. KEYPAD
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 2. Keypad");
+    Serial.println("[SETUP] 2. Keypad");
 
     keypad.begin();
 
-    Serial.println(
-        "[SETUP] Keypad OK");
+    Serial.println("[SETUP] Keypad OK");
 
     // --------------------------------------------------------
     // 3. LCD
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 3. LCD");
+    Serial.println("[SETUP] 3. LCD");
 
     lcd.begin();
 
-    Serial.println(
-        "[SETUP] LCD OK");
+    Serial.println("[SETUP] LCD OK");
 
     // --------------------------------------------------------
     // 4. RFID
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 4. RFID");
+    Serial.println("[SETUP] 4. RFID");
 
     rfid.begin();
 
-    Serial.println(
-        "[SETUP] RFID OK");
+    Serial.println("[SETUP] RFID OK");
 
     // --------------------------------------------------------
     // 5. INDICATOR
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 5. Indicator");
+    Serial.println("[SETUP] 5. Indicator");
 
     indicator.begin();
 
-    Serial.println(
-        "[SETUP] Indicator OK");
+    Serial.println("[SETUP] Indicator OK");
 
     // --------------------------------------------------------
     // 6. DOOR LOCK
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 6. DoorLock");
+    Serial.println("[SETUP] 6. DoorLock");
 
     doorLock.begin();
 
-    Serial.println(
-        "[SETUP] DoorLock OK");
+    Serial.println("[SETUP] DoorLock OK");
 
     // --------------------------------------------------------
     // 6b. CAMERA + FACE MODEL
@@ -642,18 +501,13 @@ void setup()
     // URL is set.
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 6b. Camera");
+    Serial.println("[SETUP] 6b. Camera");
 
-    cameraTransport.begin(
-        config.get().serverUrl);
+    cameraTransport.begin(config.get().serverUrl);
 
     cameraReady = camera.begin();
 
-    Serial.println(
-        cameraReady
-            ? "[SETUP] Camera OK"
-            : "[SETUP] Camera FAILED");
+    Serial.println(cameraReady ? "[SETUP] Camera OK" : "[SETUP] Camera FAILED");
 
     face.begin(cameraReady);
 
@@ -661,89 +515,49 @@ void setup()
     // 7. LOCK CONTROLLER
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 7. LockController");
+    Serial.println("[SETUP] 7. LockController");
 
-    controller.setState(
-        &controller.idleState);
+    controller.setState(&controller.idleState);
 
-    Serial.println(
-        "[SETUP] LockController OK");
+    Serial.println("[SETUP] LockController OK");
 
     // --------------------------------------------------------
     // 8. MQTT SUBSCRIPTIONS
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 8. MQTT subscriptions");
+    Serial.println("[SETUP] 8. MQTT subscriptions");
 
-    mqtt.subscribe(
-        AppConfig::Topics::OTP,
-        [](const char *payload,
-           unsigned int length)
-        {
-            otp.setOtp(
-                payload,
-                length);
+    mqtt.subscribe(AppConfig::Topics::OTP, [](const char *payload, unsigned int length) {
+        otp.setOtp(payload, length);
 
-            controller.onOtpReceived();
-        });
+        controller.onOtpReceived();
+    });
 
-    Serial.println(
-        "[SETUP] OTP subscription OK");
+    Serial.println("[SETUP] OTP subscription OK");
 
-    mqtt.subscribe(
-        AppConfig::Topics::CARD_VERIFY_RESULT,
-        [](const char *payload,
-           unsigned int length)
-        {
-            const bool valid =
-                length == 5 &&
-                std::strncmp(
-                    payload,
-                    "valid",
-                    5) == 0;
+    mqtt.subscribe(AppConfig::Topics::CARD_VERIFY_RESULT, [](const char *payload, unsigned int length) {
+        const bool valid = length == 5 && std::strncmp(payload, "valid", 5) == 0;
 
-            controller.onVerifyResult(
-                valid);
-        });
+        controller.onVerifyResult(valid);
+    });
 
-    Serial.println(
-        "[SETUP] Card verify subscription OK");
+    Serial.println("[SETUP] Card verify subscription OK");
 
-    mqtt.subscribe(
-        AppConfig::Topics::CARD_ENROLL_RESULT,
-        [](const char *payload,
-           unsigned int length)
-        {
-            const bool ok =
-                length == 2 &&
-                std::strncmp(
-                    payload,
-                    "ok",
-                    2) == 0;
+    mqtt.subscribe(AppConfig::Topics::CARD_ENROLL_RESULT, [](const char *payload, unsigned int length) {
+        const bool ok = length == 2 && std::strncmp(payload, "ok", 2) == 0;
 
-            controller.onEnrollResult(
-                ok);
-        });
+        controller.onEnrollResult(ok);
+    });
 
-    Serial.println(
-        "[SETUP] Card enroll subscription OK");
+    Serial.println("[SETUP] Card enroll subscription OK");
 
-    mqtt.subscribe(
-        AppConfig::Topics::FACE_CAPTURE,
-        [](const char *,
-           unsigned int)
-        {
-            controller.onFaceCapture();
-        });
+    mqtt.subscribe(AppConfig::Topics::FACE_CAPTURE, [](const char *, unsigned int) { controller.onFaceCapture(); });
 
     // --------------------------------------------------------
     // 8b. MQTT over Wi-Fi (connects once Wi-Fi is up)
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 8b. MQTT begin");
+    Serial.println("[SETUP] 8b. MQTT begin");
 
     mqtt.begin();
 
@@ -754,18 +568,15 @@ void setup()
     // not stop the lock from starting: the setup AP opens instead.
     // --------------------------------------------------------
 
-    Serial.println(
-        "[SETUP] 9. WebConfigService");
+    Serial.println("[SETUP] 9. WebConfigService");
 
     if (!webConfig.begin())
     {
-        Serial.println(
-            "[SETUP] WebConfigService FAILED");
+        Serial.println("[SETUP] WebConfigService FAILED");
     }
     else if (!hasConfig)
     {
-        Serial.println(
-            "[SETUP] No WiFi config: setup AP SmartLock-Setup, http://192.168.4.1");
+        Serial.println("[SETUP] No WiFi config: setup AP SmartLock-Setup, http://192.168.4.1");
     }
 
     if (hasConfig)
@@ -773,31 +584,19 @@ void setup()
         // Scanning and three 15 s attempts would block setup() (and so the
         // lock) for ~50 s when the saved network is out of range: run them in
         // a background task instead.
-        Serial.println(
-            "[SETUP] 10. WiFi (background)");
+        Serial.println("[SETUP] 10. WiFi (background)");
 
         xTaskCreate(
-            [](void *)
-            {
+            [](void *) {
                 const bool ok = connectWifi();
 
-                Serial.println(
-                    ok
-                        ? "[SETUP] WiFi OK"
-                        : "[SETUP] WiFi FAILED (lock keeps running)");
+                Serial.println(ok ? "[SETUP] WiFi OK" : "[SETUP] WiFi FAILED (lock keeps running)");
 
-                g_wifiResult =
-                    ok
-                        ? WifiResult::Connected
-                        : WifiResult::Failed;
+                g_wifiResult = ok ? WifiResult::Connected : WifiResult::Failed;
 
                 vTaskDelete(nullptr);
             },
-            "wifi_connect",
-            6144,
-            nullptr,
-            1,
-            nullptr);
+            "wifi_connect", 6144, nullptr, 1, nullptr);
     }
 
     // --------------------------------------------------------
@@ -806,14 +605,11 @@ void setup()
 
     Serial.println();
 
-    Serial.println(
-        "================================");
+    Serial.println("================================");
 
-    Serial.println(
-        "   SMART LOCK READY");
+    Serial.println("   SMART LOCK READY");
 
-    Serial.println(
-        "================================");
+    Serial.println("================================");
 
     // Watch loop(): a pass stuck for CONFIG_ESP_TASK_WDT_TIMEOUT_S panics with a
     // backtrace and reboots instead of leaving the lock frozen.
@@ -837,9 +633,8 @@ static void handleWifiResult()
         }
         else
         {
-            Serial.println(
-                "[SETUP] Opening setup AP SmartLock-Setup (http://192.168.4.1) "
-                "to fix the Wi-Fi settings");
+            Serial.println("[SETUP] Opening setup AP SmartLock-Setup (http://192.168.4.1) "
+                           "to fix the Wi-Fi settings");
 
             webConfig.startAccessPoint();
 
@@ -847,10 +642,7 @@ static void handleWifiResult()
         }
     }
 
-    if (
-        g_setupApSince != 0 &&
-        millis() - g_setupApSince > SETUP_AP_RETRY_MS &&
-        WiFi.softAPgetStationNum() == 0 &&
+    if (g_setupApSince != 0 && millis() - g_setupApSince > SETUP_AP_RETRY_MS && WiFi.softAPgetStationNum() == 0 &&
         controller.isIdle())
     {
         Serial.println("[SETUP] Nobody on the setup AP: rebooting to retry Wi-Fi");
@@ -884,10 +676,7 @@ void loop()
         Serial.println("[CAMERA] Streaming stopped: lock left the idle screen");
     }
 
-    if (
-        cameraStreaming &&
-        cameraReady &&
-        now - lastCameraStreamAt >= CAMERA_STREAM_INTERVAL_MS)
+    if (cameraStreaming && cameraReady && now - lastCameraStreamAt >= CAMERA_STREAM_INTERVAL_MS)
     {
         lastCameraStreamAt = now;
 
@@ -895,10 +684,7 @@ void loop()
 
         if (frame.data != nullptr && frame.size > 0)
         {
-            uploadCameraFrame(
-                frame.data,
-                frame.size,
-                false);
+            uploadCameraFrame(frame.data, frame.size, false);
         }
 
         camera.release();
@@ -910,33 +696,26 @@ void loop()
 
     if (rfid.isCardPresent())
     {
-        String uid =
-            rfid.readUid();
+        String uid = rfid.readUid();
 
-        Serial.print(
-            "[RFID] UID: ");
+        Serial.print("[RFID] UID: ");
 
-        Serial.println(
-            uid);
+        Serial.println(uid);
 
-        controller.onCard(
-            uid);
+        controller.onCard(uid);
     }
 
     // --------------------------------------------------------
     // KEYPAD
     // --------------------------------------------------------
 
-    const char key =
-        keypad.readkey();
+    const char key = keypad.readkey();
 
     if (key != NO_KEY)
     {
-        Serial.print(
-            "[KEYPAD] Key: ");
+        Serial.print("[KEYPAD] Key: ");
 
-        Serial.println(
-            key);
+        Serial.println(key);
 
         if (key == 'B' && controller.isIdle())
         {
@@ -968,10 +747,7 @@ void loop()
 
                 if (frame.data != nullptr && frame.size > 0)
                 {
-                    const bool saved = uploadCameraFrame(
-                        frame.data,
-                        frame.size,
-                        true);
+                    const bool saved = uploadCameraFrame(frame.data, frame.size, true);
 
                     if (saved)
                     {

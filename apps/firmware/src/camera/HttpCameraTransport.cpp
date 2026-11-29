@@ -26,14 +26,7 @@ void HttpCameraTransport::begin(const String &serverUrl)
 
     lock = xSemaphoreCreateMutex();
 
-    xTaskCreatePinnedToCore(
-        &HttpCameraTransport::taskMain,
-        "cam_upload",
-        6144,
-        this,
-        1,
-        &task,
-        0);
+    xTaskCreatePinnedToCore(&HttpCameraTransport::taskMain, "cam_upload", 6144, this, 1, &task, 0);
 
     Serial.printf("[CAMERA] Upload to %s\n", frameUrl.c_str());
 }
@@ -46,8 +39,7 @@ bool HttpCameraTransport::reserve(Buffer &buffer, size_t size)
     }
 
     // JPEG frames go to PSRAM.
-    uint8_t *grown = static_cast<uint8_t *>(
-        heap_caps_realloc(buffer.data, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    uint8_t *grown = static_cast<uint8_t *>(heap_caps_realloc(buffer.data, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 
     if (grown == nullptr)
     {
@@ -170,31 +162,20 @@ void HttpCameraTransport::run()
 
             if (haveFrame)
             {
-                const bool ok = post(
-                    frameUrl,
-                    "image/jpeg",
-                    reinterpret_cast<const char *>(sending.data),
-                    sending.size,
-                    finalCapture);
+                const bool ok = post(frameUrl, "image/jpeg", reinterpret_cast<const char *>(sending.data), sending.size,
+                                     finalCapture);
 
                 if (finalCapture)
                 {
-                    Serial.println(
-                        ok
-                            ? "[CAMERA] Final image uploaded"
-                            : "[CAMERA] Final image upload FAILED");
+                    Serial.println(ok ? "[CAMERA] Final image uploaded" : "[CAMERA] Final image upload FAILED");
                 }
             }
         }
     }
 }
 
-bool HttpCameraTransport::post(
-    const String &url,
-    const char *contentType,
-    const char *body,
-    size_t length,
-    bool finalCapture)
+bool HttpCameraTransport::post(const String &url, const char *contentType, const char *body, size_t length,
+                               bool finalCapture)
 {
     if (http == nullptr)
     {
@@ -242,12 +223,9 @@ bool HttpCameraTransport::post(
         if (now - lastErrorLogAt > 5000)
         {
             lastErrorLogAt = now;
-            Serial.printf(
-                "[CAMERA] Upload to %s failed: %s, HTTP %d "
-                "(server running? same Wi-Fi? firewall port open?)\n",
-                url.c_str(),
-                esp_err_to_name(err),
-                status);
+            Serial.printf("[CAMERA] Upload to %s failed: %s, HTTP %d "
+                          "(server running? same Wi-Fi? firewall port open?)\n",
+                          url.c_str(), esp_err_to_name(err), status);
         }
 
         return false;

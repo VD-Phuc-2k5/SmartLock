@@ -8,12 +8,12 @@
 // driven in 4-bit mode: P0=RS P1=RW P2=EN P3=backlight P4..P7=D4..D7.
 class LcdService : public ILcd
 {
-public:
+  public:
     void begin() override;
     void clear() override;
     void print(const char *text) override;
 
-private:
+  private:
     void command(uint8_t value);
     void write(uint8_t value, uint8_t mode);
     void writeNibble(uint8_t nibble, uint8_t mode);

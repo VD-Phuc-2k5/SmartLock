@@ -6,10 +6,10 @@
 
 class RfidService : public IRfidService
 {
-private:
+  private:
     MFRC522 reader;
 
-public:
+  public:
     RfidService();
 
     void begin() override;

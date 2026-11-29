@@ -8,17 +8,17 @@
 
 namespace
 {
-    constexpr uint8_t RS = 0x01;
-    constexpr uint8_t EN = 0x04;
-    constexpr uint8_t BACKLIGHT = 0x08;
+constexpr uint8_t RS = 0x01;
+constexpr uint8_t EN = 0x04;
+constexpr uint8_t BACKLIGHT = 0x08;
 
-    constexpr uint8_t CMD_CLEAR = 0x01;
-    constexpr uint8_t CMD_ENTRY_MODE = 0x06;     // increment, no shift
-    constexpr uint8_t CMD_DISPLAY_ON = 0x0C;     // display on, cursor off
-    constexpr uint8_t CMD_FUNCTION_4BIT = 0x28;  // 4-bit, 2 lines, 5x8
-    constexpr uint8_t CMD_SET_DDRAM = 0x80;
-    constexpr uint8_t ROW_OFFSETS[] = {0x00, 0x40};
-}
+constexpr uint8_t CMD_CLEAR = 0x01;
+constexpr uint8_t CMD_ENTRY_MODE = 0x06;    // increment, no shift
+constexpr uint8_t CMD_DISPLAY_ON = 0x0C;    // display on, cursor off
+constexpr uint8_t CMD_FUNCTION_4BIT = 0x28; // 4-bit, 2 lines, 5x8
+constexpr uint8_t CMD_SET_DDRAM = 0x80;
+constexpr uint8_t ROW_OFFSETS[] = {0x00, 0x40};
+} // namespace
 
 void LcdService::expanderWrite(uint8_t data)
 {

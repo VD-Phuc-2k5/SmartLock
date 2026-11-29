@@ -79,17 +79,9 @@ bool CameraService::begin()
 
     if (sensor != nullptr)
     {
-        sensor->set_framesize(
-            sensor,
-            psramFound()
-                ? FRAMESIZE_QVGA
-                : FRAMESIZE_QQVGA);
+        sensor->set_framesize(sensor, psramFound() ? FRAMESIZE_QVGA : FRAMESIZE_QQVGA);
 
-        sensor->set_quality(
-            sensor,
-            psramFound()
-                ? 12
-                : 15);
+        sensor->set_quality(sensor, psramFound() ? 12 : 15);
 
 #ifdef CONFIG_SMARTLOCK_CAMERA_ROTATE_180
         // The camera on this board is mounted upside down; the face detector
@@ -105,18 +97,13 @@ bool CameraService::begin()
     Serial.printf("[CAMERA] Sensor PID 0x%04X initialized\n", sensor ? sensor->id.PID : 0);
 
     Serial.print("[CAMERA] PSRAM: ");
-    Serial.println(
-        psramFound()
-            ? "YES"
-            : "NO");
+    Serial.println(psramFound() ? "YES" : "NO");
 
     Serial.print("[CAMERA] Free PSRAM: ");
-    Serial.println(
-        ESP.getFreePsram());
+    Serial.println(ESP.getFreePsram());
 
     Serial.print("[CAMERA] Free Heap: ");
-    Serial.println(
-        ESP.getFreeHeap());
+    Serial.println(ESP.getFreeHeap());
 
     return true;
 }
@@ -138,29 +125,23 @@ CameraFrame CameraService::capture()
 
     if (frame == nullptr)
     {
-        Serial.println(
-            "[CAMERA] Capture failed: esp_camera_fb_get() returned NULL");
+        Serial.println("[CAMERA] Capture failed: esp_camera_fb_get() returned NULL");
 
         return {};
     }
 
     currentFrame = frame;
 
-    if (currentFrame->buf == nullptr ||
-        currentFrame->len == 0)
+    if (currentFrame->buf == nullptr || currentFrame->len == 0)
     {
-        Serial.println(
-            "[CAMERA] Invalid framebuffer");
+        Serial.println("[CAMERA] Invalid framebuffer");
 
         release();
 
         return {};
     }
 
-    return {
-        .data = currentFrame->buf,
-        .size = currentFrame->len
-    };
+    return {.data = currentFrame->buf, .size = currentFrame->len};
 }
 
 void CameraService::release()

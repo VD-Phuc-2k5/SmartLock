@@ -4,7 +4,7 @@
 
 namespace
 {
-    constexpr char NAMESPACE[] = "cards";
+constexpr char NAMESPACE[] = "cards";
 }
 
 String CardCache::keyFor(const String &uid)
@@ -33,8 +33,7 @@ bool CardCache::contains(const String &uid)
     }
 
     // The full UID is stored as the value, so a hash collision cannot match.
-    const bool found =
-        prefs.getString(keyFor(uid).c_str(), "") == uid;
+    const bool found = prefs.getString(keyFor(uid).c_str(), "") == uid;
 
     prefs.end();
     return found;

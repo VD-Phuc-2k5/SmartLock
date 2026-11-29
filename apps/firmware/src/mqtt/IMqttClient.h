@@ -6,7 +6,7 @@ using MqttMessageHandler = std::function<void(const char *payload, unsigned int 
 
 class IMqttClient
 {
-public:
+  public:
     virtual ~IMqttClient() = default;
 
     virtual void begin() = 0;

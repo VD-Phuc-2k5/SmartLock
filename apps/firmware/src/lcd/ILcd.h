@@ -2,7 +2,7 @@
 
 class ILcd
 {
-public:
+  public:
     virtual ~ILcd() = default;
 
     virtual void begin() = 0;

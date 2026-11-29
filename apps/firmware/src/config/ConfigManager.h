@@ -5,11 +5,11 @@
 
 class ConfigManager
 {
-private:
+  private:
     Preferences preferences;
     NetworkConfig config;
 
-public:
+  public:
     bool begin();
     bool load();
     bool save(const NetworkConfig &newConfig);

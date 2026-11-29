@@ -2,7 +2,7 @@
 
 class IOtpService
 {
-public:
+  public:
     enum class VerifyResult
     {
         Valid,

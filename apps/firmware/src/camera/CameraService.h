@@ -5,12 +5,12 @@
 
 class CameraService : public ICamera
 {
-public:
+  public:
     bool begin() override;
     CameraFrame capture() override;
     void release() override;
 
-private:
+  private:
     bool initialized = false;
     camera_fb_t *currentFrame = nullptr;
 };

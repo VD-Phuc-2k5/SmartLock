@@ -21,10 +21,13 @@
 // need it (it runs on this chip).
 class HttpCameraTransport
 {
-public:
+  public:
     void begin(const String &serverUrl);
 
-    bool enabled() const { return baseUrl.length() > 0; }
+    bool enabled() const
+    {
+        return baseUrl.length() > 0;
+    }
 
     // Copies the frame; returns false only when upload is disabled/offline.
     bool send(const uint8_t *data, size_t size, bool finalCapture = false);
@@ -32,7 +35,7 @@ public:
     // state: STREAMING, CAPTURING, STOPPED or ERROR.
     void sendState(const char *state);
 
-private:
+  private:
     struct Buffer
     {
         uint8_t *data = nullptr;

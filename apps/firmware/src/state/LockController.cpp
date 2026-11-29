@@ -1,7 +1,7 @@
 #include "LockController.h"
 
-LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator, DoorLock &doorLock,
-                               FaceService &face)
+LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator,
+                               DoorLock &doorLock, FaceService &face)
     : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face)
 {
 }
@@ -124,9 +124,7 @@ void LockController::requestNewOtp()
 
     waitingForNewOtp = true;
 
-    mqtt.publish(
-        AppConfig::Topics::OTP_REQUEST,
-        "1");
+    mqtt.publish(AppConfig::Topics::OTP_REQUEST, "1");
 
     lcd.clear();
     lcd.print("Requesting OTP");

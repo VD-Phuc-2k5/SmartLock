@@ -6,7 +6,7 @@ class LockController;
 
 class IState
 {
-public:
+  public:
     virtual ~IState() = default;
 
     virtual void onEnter(LockController &ctx) = 0;
@@ -16,5 +16,8 @@ public:
     virtual void onEnrollResult(LockController &ctx, bool ok) = 0;
     virtual void onOtpReceived(LockController &ctx) = 0;
     // Called on every loop() pass; states with timeouts or camera work use it.
-    virtual void onTick(LockController &ctx) { (void)ctx; }
+    virtual void onTick(LockController &ctx)
+    {
+        (void)ctx;
+    }
 };
