@@ -1,0 +1,11 @@
+{
+  "installation": {
+    "version": "24.1.0",
+    "plugins": {
+      "@nx/eslint": "24.1.0"
+    }
+  },
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "defaultBase": "master",
+  "analytics": false
+}
