@@ -8,6 +8,7 @@ For trying the firmware flow on the bench only; the real server is not involved.
 Usage (close Serial Monitor first):
     python tools/bench_server.py --port COM5 --log bench.log
 """
+
 import argparse
 import json
 import threading
@@ -19,7 +20,18 @@ import serial
 
 BASE = "smartlock/device/esp32-01/"
 OTP = "123456"
-SHOWN = ("<<<", "[FACE]", "[RFID]", "[OTP]", "[DOOR]", "[IDLE]", "[KEYPAD]", "[CAMERA]", "@PUB", "@CAMSTATE")
+SHOWN = (
+    "<<<",
+    "[FACE]",
+    "[RFID]",
+    "[OTP]",
+    "[DOOR]",
+    "[IDLE]",
+    "[KEYPAD]",
+    "[CAMERA]",
+    "@PUB",
+    "@CAMSTATE",
+)
 
 PAGE = """<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><title>SmartLock bench</title>
@@ -108,14 +120,14 @@ class Bench:
     def handle(self, text):
         if text.startswith("[FACE] hint="):
             with self.lock:
-                self.hint = text[len("[FACE] hint="):].split(" quality=")[0]
+                self.hint = text[len("[FACE] hint=") :].split(" quality=")[0]
         if text.startswith("@CAMSTATE\t"):
             with self.lock:
                 self.camstate = text.split("\t", 1)[1]
         if not text.startswith("@PUB\t"):
             return
         _, topic, payload = (text.split("\t") + ["", ""])[:3]
-        resource = topic[len(BASE):]
+        resource = topic[len(BASE) :]
         if resource == "card/verify":
             self.send("card/verify/result", "valid")
             time.sleep(0.05)
@@ -173,7 +185,10 @@ def serve(bench, http_port):
 
         def do_POST(self):
             # Only the page served here may trigger a capture.
-            if self.path != "/capture" or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{http_port}"):
+            if self.path != "/capture" or self.headers.get("Origin") not in (
+                None,
+                f"http://127.0.0.1:{http_port}",
+            ):
                 self.reply(403, "text/plain", b"forbidden")
                 return
             bench.send("face/capture", "1")
@@ -182,7 +197,13 @@ def serve(bench, http_port):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             with bench.lock:
-                jpeg, seq, at, state, lines = bench.jpeg, bench.seq, bench.frame_at, bench.camstate, list(bench.lines)
+                jpeg, seq, at, state, lines = (
+                    bench.jpeg,
+                    bench.seq,
+                    bench.frame_at,
+                    bench.camstate,
+                    list(bench.lines),
+                )
                 final, hint = bench.final, bench.hint
             if path == "/":
                 self.reply(200, "text/html; charset=utf-8", PAGE.encode())
@@ -190,8 +211,17 @@ def serve(bench, http_port):
                 self.reply(200, "image/jpeg", jpeg)
             elif path == "/state.json":
                 age = round(time.time() - at, 1) if at else None
-                body = json.dumps({"seq": seq, "size": len(jpeg), "age": age, "camstate": state, "final": final, "hint": hint,
-                                   "lines": lines[-60:]}).encode()
+                body = json.dumps(
+                    {
+                        "seq": seq,
+                        "size": len(jpeg),
+                        "age": age,
+                        "camstate": state,
+                        "final": final,
+                        "hint": hint,
+                        "lines": lines[-60:],
+                    }
+                ).encode()
                 self.reply(200, "application/json", body)
             else:
                 self.reply(404, "text/plain", b"not found")
@@ -200,7 +230,9 @@ def serve(bench, http_port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--port", default="COM5")
     parser.add_argument("--baud", type=int, default=2000000)
     parser.add_argument("--http-port", type=int, default=8093)
