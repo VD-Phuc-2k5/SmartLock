@@ -13,6 +13,13 @@
     "start": {
       "command": "node dist/main.js",
       "options": { "cwd": "apps/server" }
+    },
+    "webrtc": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "$WEBRTC_PYTHON webrtc-camera.py",
+        "cwd": "apps/server"
+      }
     }
   }
 }

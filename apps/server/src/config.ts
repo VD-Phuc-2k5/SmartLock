@@ -3,6 +3,10 @@ import 'dotenv/config';
 export const config = {
   mqtt: {
     brokerUrl: process.env.MQTT_BROKER_URL ?? 'mqtt://localhost:1883',
+    username: process.env.MQTT_USERNAME,
+    password: process.env.MQTT_PASSWORD,
+    protocolVersion: Number(process.env.MQTT_PROTOCOL_VERSION ?? 4) as
+      3 | 4 | 5,
   },
   http: {
     port: Number(process.env.HTTP_PORT ?? 3000),

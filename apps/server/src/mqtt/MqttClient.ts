@@ -1,10 +1,27 @@
 import mqtt, { MqttClient as MqttClientType } from 'mqtt';
 
+export interface MqttOptions {
+  username?: string;
+  password?: string;
+  protocolVersion?: 3 | 4 | 5;
+}
+
 export class MqttClient {
   private client: MqttClientType;
 
-  constructor(private readonly brokerUrl: string) {
-    this.client = mqtt.connect(brokerUrl);
+  constructor(
+    private readonly brokerUrl: string,
+    options: MqttOptions = {},
+  ) {
+    this.client = mqtt.connect(brokerUrl, {
+      username: options.username,
+      password: options.password,
+      protocolVersion: options.protocolVersion ?? 4,
+      protocolId: options.protocolVersion === 3 ? 'MQIsdp' : 'MQTT',
+    });
+
+    this.client.on('error', (err) => console.error('MQTT error:', err.message));
+    this.client.on('reconnect', () => console.log('MQTT reconnecting...'));
   }
 
   connect(): Promise<void> {

@@ -4,7 +4,8 @@ menu "SmartLock"
         string "Device ID used in MQTT topics"
         default "esp32-01"
         help
-            Topics are smartlock/device/<ID>/... and must match the server/gateway.
+            Topics are smartlock/device/<ID>/... and must match the server.
+            The MQTT client id is smartlock-<ID>, cut to 23 characters (MQTT 3.1 limit).
 
     config SMARTLOCK_MASTER_PASSWORD
         string "Master password for the card/face enrollment menu"
@@ -14,7 +15,7 @@ menu "SmartLock"
             deploying; set it in menuconfig (sdkconfig is not committed).
 
     config SMARTLOCK_SERIAL_BAUD
-        int "USB UART baud rate shared with serial-mqtt-gateway.py"
+        int "USB UART baud rate (serial log)"
         default 2000000
         help
             The ROM bootloader still prints at 115200. The gateway must use the same

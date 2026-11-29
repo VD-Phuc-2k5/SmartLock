@@ -19,7 +19,7 @@ import { extractDeviceId, Topics } from './topics.js';
 const generator = new RandomOtpGenerator(config.otp.length);
 const store = new InMemoryOtpStore();
 const otpService = new OtpService(generator, store, config.otp.ttlMs);
-const mqttClient = new MqttClient(config.mqtt.brokerUrl);
+const mqttClient = new MqttClient(config.mqtt.brokerUrl, config.mqtt);
 
 const mailer = new SmtpMailer(config.smtp, config.email.from);
 
