@@ -21,6 +21,8 @@
             esp.esp-idf-xtensa
             nodejs_22
             pnpm
+            go
+            golangci-lint
             pyEnv
           ];
 

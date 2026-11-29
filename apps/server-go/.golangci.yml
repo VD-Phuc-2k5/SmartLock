@@ -1,0 +1,14 @@
+# Cấu hình golangci-lint v2. Chạy: golangci-lint run (hoặc pnpm nx lint server-go)
+version: '2'
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - unconvert
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

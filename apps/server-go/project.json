@@ -1,0 +1,30 @@
+{
+  "name": "server-go",
+  "sourceRoot": "apps/server-go",
+  "targets": {
+    "dev": {
+      "command": "go run .",
+      "options": { "cwd": "apps/server-go" }
+    },
+    "build": {
+      "command": "go build -o dist/server-go .",
+      "options": { "cwd": "apps/server-go" }
+    },
+    "start": {
+      "command": "./dist/server-go",
+      "options": { "cwd": "apps/server-go" }
+    },
+    "lint": {
+      "command": "golangci-lint run",
+      "options": { "cwd": "apps/server-go" }
+    },
+    "format": {
+      "command": "golangci-lint fmt",
+      "options": { "cwd": "apps/server-go" }
+    },
+    "format-check": {
+      "command": "golangci-lint fmt --diff",
+      "options": { "cwd": "apps/server-go" }
+    }
+  }
+}
