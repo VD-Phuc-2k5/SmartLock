@@ -13,7 +13,7 @@
     "prettier-plugin-tailwindcss",
     "@ianvs/prettier-plugin-sort-imports"
   ],
-  "tailwindStylesheet": "./apps/client/app/global.css",
+  "tailwindStylesheet": "./apps/client/app/globals.css",
   "importOrder": [
     "^react$",
     "^next(/.*)?$",
