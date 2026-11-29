@@ -1,0 +1,2 @@
+pnpm exec lint-staged
+pnpm nx affected -t lint --uncommitted

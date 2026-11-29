@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+node_modules
+.nx
+dist
+.next
+apps/firmware/build
+apps/firmware/edge-ai
+apps/firmware/components

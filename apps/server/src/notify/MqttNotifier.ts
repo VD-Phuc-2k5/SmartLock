@@ -3,9 +3,9 @@ import type { OtpRecord } from '../otp/OtpStore.js';
 import type { OtpNotifier } from './OtpNotifier.js';
 
 export class MqttNotifier implements OtpNotifier {
-    constructor(private readonly mqtt: MqttClient) {}
+  constructor(private readonly mqtt: MqttClient) {}
 
-    async notify(record: OtpRecord): Promise<void> {
-        this.mqtt.publish(`smartlock/device/${record.deviceId}/otp`, record.code);
-    }
+  async notify(record: OtpRecord): Promise<void> {
+    this.mqtt.publish(`smartlock/device/${record.deviceId}/otp`, record.code);
+  }
 }
