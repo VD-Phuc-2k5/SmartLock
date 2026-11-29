@@ -1,0 +1,6 @@
+/** @type {import('lint-staged').Configuration} */
+export default {
+  '*.{js,ts,tsx,mjs,cjs}': ['prettier --write'],
+  'apps/client/**/*.{ts,tsx}': ['eslint --fix'],
+  '*.{json,jsonc,md,yml,yaml,css,scss,html}': ['prettier --write'],
+};
