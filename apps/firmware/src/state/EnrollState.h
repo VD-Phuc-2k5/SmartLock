@@ -11,4 +11,9 @@ public:
     void onVerifyResult(LockController &ctx, bool valid) override;
     void onEnrollResult(LockController &ctx, bool ok) override;
     void onOtpReceived(LockController &ctx) override;
+    void onTick(LockController &ctx) override;
+
+private:
+    bool enrolling = false; // card/enroll sent, waiting for the answer
+    uint32_t enrollingSince = 0;
 };

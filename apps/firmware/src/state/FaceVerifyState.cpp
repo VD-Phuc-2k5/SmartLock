@@ -116,6 +116,21 @@ void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result 
     case Status::Match:
         passed = true;
         ctx.face.stopSession();
+
+        if (ctx.offlineAccess)
+        {
+            // No server: card (offline list) + face is enough.
+            Serial.println("[FACE] Face OK, offline access granted");
+            ctx.offlineAccess = false;
+            ctx.lcd.clear();
+            ctx.lcd.print("Access granted");
+            ctx.indicator.unlocked();
+            ctx.doorLock.unlock();
+            delay(AppConfig::Otp::DELAY_MS);
+            ctx.setState(&ctx.idleState);
+            return;
+        }
+
         deadline = millis() + AppConfig::Otp::WAIT_MS;
         ctx.lcd.clear();
         ctx.lcd.print("Face OK");

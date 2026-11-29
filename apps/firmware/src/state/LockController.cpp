@@ -134,6 +134,15 @@ void LockController::requestNewOtp()
     Serial.println("[OTP] Waiting for backend OTP...");
 }
 
+void LockController::showDenied(const char *message)
+{
+    lcd.clear();
+    lcd.print(message);
+    indicator.accessDenied();
+    delay(AppConfig::Otp::FAILURE_DELAY_MS);
+    setState(&idleState);
+}
+
 void LockController::resetInput()
 {
     inputLength = 0;
