@@ -1,0 +1,8 @@
+{
+  "name": "firmware",
+  "targets": {
+    "build":   { "command": "idf.py build", "options": { "cwd": "apps/firmware" } },
+    "flash":   { "command": "idf.py -p {args.port} flash", "options": { "cwd": "apps/firmware" } },
+    "monitor": { "command": "idf.py -p {args.port} monitor", "options": { "cwd": "apps/firmware" } }
+  }
+}
