@@ -12,31 +12,24 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         esp = esp-dev.packages.${system};
+        pyEnv = pkgs.python3.withPackages (ps: with ps; [
+          pip pyserial paho-mqtt aiortc aiohttp av
+        ]);
       in {
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
-            # ESP-IDF 5.5.2 + toolchain ESP32/S2/S3
             esp.esp-idf-xtensa
-
             nodejs_22
             pnpm
-
-            # Python
-            (python3.withPackages (ps: with ps; [
-              pip
-              pyserial
-              paho-mqtt
-              aiortc
-              aiohttp
-              av
-            ]))
+            pyEnv
           ];
 
           shellHook = ''
+            export WEBRTC_PYTHON=${pyEnv}/bin/python
             echo "SmartLock dev shell"
             echo "Node.js: $(node --version)"
             echo "pnpm:    $(pnpm --version)"
-            echo "Python:  $(python --version)"
+            echo "Python:  $($WEBRTC_PYTHON --version)"
             echo "ESP-IDF: $(idf.py --version 2>/dev/null || echo 'chưa có')"
           '';
         };
