@@ -1,8 +1,0 @@
-[wokwi]
-version = 1
-# ESP-IDF build output (tools/idf.ps1 build)
-firmware = 'build/flasher_args.json'
-elf = 'build/smartlock.elf'
-
-[net]
-gateway = "ws://localhost:9011"

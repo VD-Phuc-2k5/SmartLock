@@ -4,7 +4,6 @@
 .vscode/launch.json
 .vscode/ipch
 node_modules
-wokwigw-linux
 dist
 .env
 cards.json
@@ -16,3 +15,9 @@ build/
 managed_components/
 sdkconfig
 sdkconfig.old
+
+.nx/installation
+.nx/cache
+.nx/workspace-data
+.nx/self-healing
+.nx/migrate-runs
