@@ -1,0 +1,2 @@
+# Lưu mọi file text trong git với LF, kể cả khi sửa trên Windows.
+* text=auto eol=lf

@@ -3,27 +3,55 @@
   "targets": {
     "build": {
       "command": "idf.py build",
-      "options": { "cwd": "apps/firmware" }
+      "options": {
+        "cwd": "apps/firmware"
+      }
     },
     "flash": {
       "command": "idf.py -p {args.port} flash",
-      "options": { "cwd": "apps/firmware" }
+      "options": {
+        "cwd": "apps/firmware"
+      }
     },
     "monitor": {
       "command": "idf.py -p {args.port} monitor",
-      "options": { "cwd": "apps/firmware" }
+      "options": {
+        "cwd": "apps/firmware"
+      }
     },
     "lint": {
-      "command": "cppcheck --enable=warning,style,performance,portability --std=c++17 --language=c++ --inline-suppr --suppressions-list=cppcheck-suppressions.txt --error-exitcode=1 --quiet -I src src",
-      "options": { "cwd": "apps/firmware" }
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/firmware",
+        "commands": [
+          "cppcheck --enable=warning,style,performance,portability --std=c++17 --language=c++ --inline-suppr --suppressions-list=cppcheck-suppressions.txt --error-exitcode=1 --quiet -I src src",
+          "ruff check tools"
+        ],
+        "parallel": false
+      }
     },
     "format": {
-      "command": "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format -i {} +",
-      "options": { "cwd": "apps/firmware" }
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/firmware",
+        "commands": [
+          "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format -i {} +",
+          "ruff check --fix tools",
+          "ruff format tools"
+        ],
+        "parallel": false
+      }
     },
     "format-check": {
-      "command": "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format --dry-run --Werror {} +",
-      "options": { "cwd": "apps/firmware" }
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/firmware",
+        "commands": [
+          "find src -type f \\( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \\) -exec clang-format --dry-run --Werror {} +",
+          "ruff format --check tools"
+        ],
+        "parallel": false
+      }
     }
   }
 }

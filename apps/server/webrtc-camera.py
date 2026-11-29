@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import io
 import os
-from typing import Optional
 
 import av
 from aiohttp import web
@@ -16,7 +15,7 @@ HOST = os.environ.get("WEBRTC_HOST", "0.0.0.0")
 PORT = int(os.environ.get("WEBRTC_PORT", "8081"))
 FRAME_INTERVAL = 1 / 10
 
-latest_jpeg: Optional[bytes] = None
+latest_jpeg: bytes | None = None
 camera_state = "IDLE"
 peer_connections: set[RTCPeerConnection] = set()
 
@@ -75,19 +74,22 @@ async def receive_frame(request: web.Request) -> web.Response:
     global latest_jpeg
     if request.content_type != "image/jpeg":
         return web.json_response(
-            {"error": "Content-Type must be image/jpeg"}, status=415,
+            {"error": "Content-Type must be image/jpeg"},
+            status=415,
             headers=cors_headers(),
         )
 
     frame = await request.read()
     if not frame or len(frame) > 1024 * 1024:
         return web.json_response(
-            {"error": "empty or oversized JPEG frame"}, status=400,
+            {"error": "empty or oversized JPEG frame"},
+            status=400,
             headers=cors_headers(),
         )
     if not (frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")):
         return web.json_response(
-            {"error": "invalid JPEG frame"}, status=400,
+            {"error": "invalid JPEG frame"},
+            status=400,
             headers=cors_headers(),
         )
 
@@ -100,7 +102,9 @@ async def receive_state(request: web.Request) -> web.Response:
     payload = await request.json()
     state = payload.get("state") if isinstance(payload, dict) else None
     if state not in {"IDLE", "STREAMING", "CAPTURING", "STOPPED", "ERROR"}:
-        return web.json_response({"error": "invalid camera state"}, status=400, headers=cors_headers())
+        return web.json_response(
+            {"error": "invalid camera state"}, status=400, headers=cors_headers()
+        )
     camera_state = state
     return web.json_response({"success": True, "state": camera_state}, headers=cors_headers())
 
@@ -109,7 +113,9 @@ async def offer(request: web.Request) -> web.Response:
     try:
         params = await request.json()
         if not isinstance(params, dict) or not isinstance(params.get("sdp"), str):
-            return web.json_response({"error": "offer SDP is required"}, status=400, headers=cors_headers())
+            return web.json_response(
+                {"error": "offer SDP is required"}, status=400, headers=cors_headers()
+            )
 
         pc = RTCPeerConnection()
         peer_connections.add(pc)
@@ -138,7 +144,9 @@ async def offer(request: web.Request) -> web.Response:
         if local_description is None:
             await pc.close()
             peer_connections.discard(pc)
-            return web.json_response({"error": "failed to create WebRTC answer"}, status=500, headers=cors_headers())
+            return web.json_response(
+                {"error": "failed to create WebRTC answer"}, status=500, headers=cors_headers()
+            )
 
         return web.json_response(
             {"sdp": local_description.sdp, "type": local_description.type},
@@ -146,7 +154,9 @@ async def offer(request: web.Request) -> web.Response:
         )
     except Exception as exc:
         print(f"[WebRTC] Offer failed: {exc}", flush=True)
-        return web.json_response({"error": "failed to negotiate WebRTC session"}, status=400, headers=cors_headers())
+        return web.json_response(
+            {"error": "failed to negotiate WebRTC session"}, status=400, headers=cors_headers()
+        )
 
 
 async def cleanup(_: web.Application) -> None:

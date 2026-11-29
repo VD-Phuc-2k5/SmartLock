@@ -1,0 +1,15 @@
+# Ruff: lint + format cho mọi file Python trong repo (thay cho flake8, isort, black).
+target-version = "py311"
+line-length = 100
+extend-exclude = ["apps/firmware/edge-ai", "apps/firmware/managed_components", "apps/firmware/build"]
+
+[lint]
+# E/W: pycodestyle, F: pyflakes (biến/import thừa), I: sắp xếp import,
+# UP: cú pháp Python mới, B: lỗi hay gặp (bugbear).
+select = ["E", "F", "W", "I", "UP", "B"]
+# Dòng dài do formatter lo, không báo lỗi.
+ignore = ["E501"]
+
+[format]
+# Luôn ghi file với LF, đổi CRLF (Windows) thành LF.
+line-ending = "lf"

@@ -5,4 +5,5 @@ export default {
   '*.{json,jsonc,md,yml,yaml,css,scss,html}': ['prettier --write'],
   'apps/server-go/**/*.go': ['golangci-lint fmt'],
   'apps/firmware/src/**/*.{c,cpp,h,hpp}': ['clang-format -i'],
+  '*.py': ['ruff check --fix', 'ruff format'],
 };
