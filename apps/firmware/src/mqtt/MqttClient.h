@@ -76,5 +76,5 @@ public:
         const char *topic,
         const char *message) override;
 
-    bool isConnected() const { return connected; }
+    bool isConnected() const override { return connected; }
 };

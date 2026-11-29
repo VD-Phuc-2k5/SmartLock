@@ -6,6 +6,8 @@
 void IdleState::onEnter(LockController &ctx)
 {
     ctx.verifyingForAccess = false;
+    ctx.offlineAccess = false;
+    checking = false;
     ctx.otp.clear();
     ctx.resetInput();
     ctx.doorLock.lock();
@@ -38,6 +40,15 @@ void IdleState::onKey(LockController &ctx, char key)
         if (std::strcmp(ctx.getInput(), AppConfig::Password::MASTER) == 0)
         {
             ctx.resetInput();
+
+            // The enrollment menu needs the server (OTP, card enroll).
+            if (!ctx.mqtt.isConnected())
+            {
+                Serial.println("[IDLE] Master password: no network");
+                ctx.showDenied("No network");
+                return;
+            }
+
             ctx.verifyingForAccess = false;
             ctx.mqtt.publish(AppConfig::Topics::OTP_REQUEST, "1");
             ctx.setState(&ctx.otpVerifyState);
@@ -56,14 +67,94 @@ void IdleState::onCard(LockController &ctx, const String &uid)
     Serial.print("[RFID] Card detected: ");
     Serial.println(uid);
 
+    if (checking || ctx.verifyingForAccess)
+    {
+        return; // still busy with the previous card
+    }
+
     ctx.pendingCardUid = uid;
-    ctx.mqtt.publish(AppConfig::Topics::CARD_VERIFY, uid.c_str());
+    ctx.offlineAccess = false;
+
+    if (!ctx.mqtt.isConnected() ||
+        !ctx.mqtt.publish(AppConfig::Topics::CARD_VERIFY, uid.c_str()))
+    {
+        checkOffline(ctx);
+        return;
+    }
+
+    checking = true;
+    checkingSince = millis();
     ctx.lcd.clear();
     ctx.lcd.print("Checking ...");
 }
 
+void IdleState::checkOffline(LockController &ctx)
+{
+    checking = false;
+
+    const String &uid = ctx.pendingCardUid;
+
+    if (!ctx.cards.contains(uid))
+    {
+        Serial.printf("[RFID] No network, card %s not in offline list\n", uid.c_str());
+        ctx.showDenied("No network");
+        return;
+    }
+
+    // A known card alone is not enough without the server: the face must match.
+    if (!AppConfig::Face::REQUIRED)
+    {
+        Serial.println("[RFID] No network: offline access needs face verification (disabled)");
+        ctx.showDenied("No network");
+        return;
+    }
+
+    Serial.printf("[RFID] No network, card %s known: offline face check\n", uid.c_str());
+    ctx.offlineAccess = true;
+    ctx.lcd.clear();
+    ctx.lcd.print("Offline mode");
+    delay(800);
+    ctx.setState(&ctx.faceVerifyState);
+}
+
+void IdleState::onTick(LockController &ctx)
+{
+    const uint32_t now = millis();
+
+    if (checking && now - checkingSince >= AppConfig::Mqtt::ANSWER_TIMEOUT_MS)
+    {
+        Serial.println("[RFID] No answer from the server");
+        checkOffline(ctx);
+        return;
+    }
+
+    if (ctx.verifyingForAccess && now - otpWaitSince >= AppConfig::Otp::WAIT_MS)
+    {
+        Serial.println("[OTP] No access OTP from the server");
+        ctx.showDenied("OTP unavailable");
+    }
+}
+
 void IdleState::onVerifyResult(LockController &ctx, bool valid)
 {
+    if (!checking)
+    {
+        Serial.println("[RFID] Late verify result ignored");
+        return;
+    }
+
+    checking = false;
+
+    // Keep the offline list in step with the server.
+    if (valid)
+    {
+        ctx.cards.add(ctx.pendingCardUid);
+    }
+    else
+    {
+        ctx.cards.remove(ctx.pendingCardUid);
+    }
+
     ctx.lcd.clear();
     if (valid && AppConfig::Face::REQUIRED)
     {
@@ -75,6 +166,7 @@ void IdleState::onVerifyResult(LockController &ctx, bool valid)
     if (valid)
     {
         ctx.verifyingForAccess = true;
+        otpWaitSince = millis();
         ctx.lcd.print("Waiting OTP...");
 
         Serial.println("[RFID] Card valid");

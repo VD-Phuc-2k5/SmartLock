@@ -16,6 +16,7 @@
 #include "../indicator/AccessIndicator.h"
 #include "../door/DoorLock.h"
 #include "../face/FaceService.h"
+#include "../rfid/CardCache.h"
 
 class LockController
 {
@@ -54,6 +55,13 @@ public:
     // UID of the last scanned card, used by the face steps.
     String pendingCardUid;
     bool verifyingForAccess = false;
+    // Offline: the card was found in `cards` instead of being checked by the
+    // server, so a face match opens the door without the OTP step.
+    bool offlineAccess = false;
+    CardCache cards;
+
+    // LCD message + deny beep, then back to the idle screen.
+    void showDenied(const char *message);
 
 private:
     IState *current = nullptr;

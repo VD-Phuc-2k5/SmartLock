@@ -27,6 +27,8 @@ namespace AppConfig
     {
         constexpr uint16_t PORT = 1883;
         constexpr uint8_t MAX_SUBSCRIPTIONS = 4;
+        // How long to wait for the server's card verify/enroll answer.
+        constexpr uint32_t ANSWER_TIMEOUT_MS = 5000;
     }
 
     namespace Otp
