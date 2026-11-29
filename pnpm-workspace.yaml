@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'libs/*'
+allowBuilds:
+  esbuild: true
+  nx: true
+  sharp: false
+  unrs-resolver: false

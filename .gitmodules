@@ -1,6 +1,3 @@
-[submodule "admin-module"]
-	path = admin-module
-	url = https://github.com/dont-wait/smartlockadmin.git
 [submodule "edge-ai"]
-	path = edge-ai
+	path = apps/firmware/edge-ai
 	url = https://github.com/qtamtensor05/SmartLock-EdgeAI.git

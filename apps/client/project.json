@@ -1,0 +1,10 @@
+{
+  "name": "client",
+  "sourceRoot": "apps/client",
+  "targets": {
+    "dev": { "command": "next dev", "options": { "cwd": "apps/client" } },
+    "build": { "command": "next build", "options": { "cwd": "apps/client" } },
+    "start": { "command": "next start", "options": { "cwd": "apps/client" } },
+    "lint": { "command": "eslint .", "options": { "cwd": "apps/client" } }
+  }
+}
