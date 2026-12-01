@@ -1,3 +1,4 @@
 dist/
 server-go
 .env
+data/
