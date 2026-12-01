@@ -36,6 +36,7 @@ func main() {
 		Addr:              "0.0.0.0:" + cfg.HTTPPort,
 		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute, // keep-alive rảnh quá lâu thì đóng
 	}
 	errc := make(chan error, 1)
 	go func() {

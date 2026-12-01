@@ -41,17 +41,29 @@ func newApp(cfg Config, pub Publisher, mailer Mailer) *App {
 	if err != nil {
 		cwd = "."
 	}
+	cards := newCardStore(cfg.CardFile)
+	cardEvents := newCardEventBus()
+	cards.onChange = cardEvents.Publish
 	return &App{
-		cfg:           cfg,
-		pub:           pub,
-		mqttOpen:      func() bool { return false },
-		otp:           newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
-		cards:         newCardStore(cfg.CardFile),
-		cardEvents:    newCardEventBus(),
-		mailer:        mailer,
-		camera:        newCameraHub(),
-		captureDir:    filepath.Join(cwd, "data", "captures"),
-		forwardClient: &http.Client{Timeout: 10 * time.Second},
+		cfg:        cfg,
+		pub:        pub,
+		mqttOpen:   func() bool { return false },
+		otp:        newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
+		cards:      cards,
+		cardEvents: cardEvents,
+		mailer:     mailer,
+		camera:     newCameraHub(),
+		captureDir: filepath.Join(cwd, "data", "captures"),
+		forwardClient: &http.Client{
+			Timeout: 10 * time.Second,
+			// Board gửi nhiều frame/giây: giữ sẵn kết nối tới webrtc-camera.py thay vì
+			// mặc định 2 kết nối rảnh (mở/đóng TCP liên tục).
+			Transport: &http.Transport{
+				MaxIdleConns:        32,
+				MaxIdleConnsPerHost: 16,
+				IdleConnTimeout:     90 * time.Second,
+			},
+		},
 	}
 }
 
@@ -158,11 +170,10 @@ func (a *App) putCards(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid cards")
 		return
 	}
-	if err := a.cards.ReplaceAll(cards); err != nil {
+	if err := a.cards.ReplaceAll(cards); err != nil { // tự phát sự kiện SSE
 		fail(err)
 		return
 	}
-	a.cardEvents.Publish(cards)
 	writeJSON(w, http.StatusOK, cardsResponse{cards})
 }
 

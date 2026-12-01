@@ -21,6 +21,10 @@ type Card struct {
 type CardStore struct {
 	path string
 	mu   sync.Mutex
+
+	// onChange (nếu có) nhận danh sách mới sau mỗi lần ghi, gọi khi còn giữ mu
+	// để các sự kiện SSE luôn theo đúng thứ tự ghi file. Không được block.
+	onChange func([]Card)
 }
 
 func newCardStore(path string) *CardStore {
@@ -116,6 +120,7 @@ func (s *CardStore) Add(uid string) (bool, error) {
 	if err := s.write(cards); err != nil {
 		return false, err
 	}
+	s.changed(cards)
 	return true, nil
 }
 
@@ -149,7 +154,17 @@ func (s *CardStore) List() ([]Card, error) {
 func (s *CardStore) ReplaceAll(cards []Card) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.write(cards)
+	if err := s.write(cards); err != nil {
+		return err
+	}
+	s.changed(cards)
+	return nil
+}
+
+func (s *CardStore) changed(cards []Card) {
+	if s.onChange != nil {
+		s.onChange(cards)
+	}
 }
 
 // CardEventBus: phát danh sách thẻ mới cho các client SSE.

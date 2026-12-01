@@ -61,6 +61,9 @@ func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 		SetAutoReconnect(true).
 		SetConnectRetry(true).
 		SetConnectRetryInterval(5 * time.Second).
+		// Mặc định paho giãn dần tới 10 phút giữa các lần reconnect; mqtt.js thử lại
+		// mỗi 1s. Giới hạn 5s để mất mạng xong là khoá có server lại ngay.
+		SetMaxReconnectInterval(5 * time.Second).
 		// Mỗi message chạy trong goroutine riêng: gửi email chậm không chặn message khác.
 		SetOrderMatters(false)
 
@@ -138,15 +141,7 @@ func (a *App) mqttCardEnroll(deviceID, uid string) error {
 	}
 	a.pub.Publish(topicCardEnrollResult(deviceID), result)
 	log.Printf("[CARD] enroll %s uid=%s -> %s", deviceID, uid, result)
-
-	if added {
-		cards, err := a.cards.List()
-		if err != nil {
-			return err
-		}
-		a.cardEvents.Publish(cards)
-	}
-	return nil
+	return nil // thêm thẻ thành công thì CardStore đã tự phát sự kiện SSE
 }
 
 // card/verify: trả "valid"/"invalid"; thẻ hợp lệ có email thì gửi OTP tới email đó.
