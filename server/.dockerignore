@@ -1,0 +1,6 @@
+.env
+.env.*
+data/
+**/.env
+**/.env.*
+**/data/

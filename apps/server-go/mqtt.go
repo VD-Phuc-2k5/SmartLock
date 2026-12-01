@@ -32,54 +32,153 @@ func deviceIDFromTopic(topic string) string {
 	return parts[2]
 }
 
-// newMQTT kết nối tới broker. Mosquitto 0.15 trên VPS chỉ hiểu MQTT 3.1,
-// nên bắt buộc ProtocolVersion = 3 (paho tự dùng tên giao thức "MQIsdp").
-func newMQTT(cfg Config) mqtt.Client {
+// Publisher: phần MQTT mà App cần (để test có thể thay bằng bản giả).
+type Publisher interface {
+	Publish(topic, payload string)
+}
+
+// mqttPublisher publish QoS 0, không retain (giống mặc định của mqtt.js).
+type mqttPublisher struct{ c mqtt.Client }
+
+func (p mqttPublisher) Publish(topic, payload string) {
+	t := p.c.Publish(topic, 0, false, payload)
+	go func() {
+		if t.Wait() && t.Error() != nil {
+			log.Printf("[MQTT] publish %s failed: %v", topic, t.Error())
+		}
+	}()
+}
+
+// newMQTT kết nối tới broker. Mosquitto trên VPS chỉ hiểu MQTT 3.1, khi đó đặt
+// MQTT_PROTOCOL_VERSION=3 (paho tự dùng tên giao thức "MQIsdp").
+func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 	opts := mqtt.NewClientOptions().
 		AddBroker(cfg.MQTTBrokerURL).
 		SetClientID(cfg.MQTTClientID). // MQTT 3.1: tối đa 23 ký tự
 		SetUsername(cfg.MQTTUsername).
 		SetPassword(cfg.MQTTPassword).
-		SetProtocolVersion(3).
+		SetProtocolVersion(cfg.MQTTProtocolVersion).
 		SetAutoReconnect(true).
 		SetConnectRetry(true).
-		SetConnectRetryInterval(5 * time.Second)
+		SetConnectRetryInterval(5 * time.Second).
+		// Mỗi message chạy trong goroutine riêng: gửi email chậm không chặn message khác.
+		SetOrderMatters(false)
+
+	onMessage := func(_ mqtt.Client, msg mqtt.Message) {
+		handle(msg.Topic(), string(msg.Payload()))
+	}
 
 	// Mỗi lần (re)connect thì subscribe lại.
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
-		log.Printf("[MQTT] đã kết nối %s", cfg.MQTTBrokerURL)
-		for _, t := range []string{topicOTPRequest, topicCardEnroll, topicCardVerify} {
-			c.Subscribe(t, 1, handleMQTTMessage)
+		log.Printf("[MQTT] connected %s", cfg.MQTTBrokerURL)
+		for _, topic := range []string{topicOTPRequest, topicCardEnroll, topicCardVerify} {
+			t := c.Subscribe(topic, 0, onMessage)
+			go func(topic string) {
+				if t.Wait() && t.Error() != nil {
+					log.Printf("[MQTT] subscribe %s failed: %v", topic, t.Error())
+				}
+			}(topic)
 		}
 	})
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
-		log.Printf("[MQTT] mất kết nối: %v", err)
+		log.Printf("[MQTT] connection lost: %v", err)
+	})
+	opts.SetReconnectingHandler(func(mqtt.Client, *mqtt.ClientOptions) {
+		log.Printf("[MQTT] reconnecting...")
 	})
 
 	c := mqtt.NewClient(opts)
-	c.Connect() // không chờ: nếu broker chưa lên thì tự thử lại, HTTP vẫn chạy
+	c.Connect() // không chờ: broker chưa lên thì tự thử lại, HTTP vẫn chạy
 	return c
 }
 
-// handleMQTTMessage xử lý tin nhắn từ board.
-func handleMQTTMessage(c mqtt.Client, msg mqtt.Message) {
-	topic := msg.Topic()
-	payload := string(msg.Payload())
+// handleMQTTMessage xử lý tin nhắn từ board (giống handleMqttMessage bên Node).
+func (a *App) handleMQTTMessage(topic, message string) {
 	deviceID := deviceIDFromTopic(topic)
-	log.Printf("[MQTT] %s: %s", topic, payload)
+	if deviceID == "" {
+		return
+	}
 
+	var err error
 	switch {
 	case strings.HasSuffix(topic, "/otp/request"):
-		// TODO: tạo OTP, lưu lại, publish lên topicOTP(deviceID) và gửi email.
-		_ = topicOTP(deviceID)
-
+		err = a.mqttOTPRequest(deviceID)
 	case strings.HasSuffix(topic, "/card/enroll"):
-		// TODO: thêm thẻ có uid = payload vào CardFile, trả "ok" hoặc lỗi.
-		c.Publish(topicCardEnrollResult(deviceID), 1, false, "todo")
-
+		err = a.mqttCardEnroll(deviceID, message)
 	case strings.HasSuffix(topic, "/card/verify"):
-		// TODO: kiểm tra uid = payload có trong danh sách thẻ không.
-		//       Nếu hợp lệ thì gửi OTP tới email của thẻ.
-		c.Publish(topicCardVerifyResult(deviceID), 1, false, "invalid")
+		err = a.mqttCardVerify(deviceID, message)
 	}
+	if err != nil {
+		log.Printf("[MQTT] handler error: %v", err)
+	}
+}
+
+// otp/request: tạo OTP, gửi về board (MQTT) và email SMTP_USER.
+func (a *App) mqttOTPRequest(deviceID string) error {
+	rec, err := a.otp.Issue(deviceID, a.cfg.EmailTo)
+	if err != nil {
+		return err
+	}
+	if err := a.notify(rec); err != nil {
+		return err
+	}
+	log.Printf("[OTP] requested by %s, sent to %s", deviceID, a.cfg.EmailTo)
+	return nil
+}
+
+// card/enroll: payload là UID; trả "ok" hoặc "duplicate".
+func (a *App) mqttCardEnroll(deviceID, uid string) error {
+	added, err := a.cards.Add(uid)
+	if err != nil {
+		return err
+	}
+	result := "duplicate"
+	if added {
+		result = "ok"
+	}
+	a.pub.Publish(topicCardEnrollResult(deviceID), result)
+	log.Printf("[CARD] enroll %s uid=%s -> %s", deviceID, uid, result)
+
+	if added {
+		cards, err := a.cards.List()
+		if err != nil {
+			return err
+		}
+		a.cardEvents.Publish(cards)
+	}
+	return nil
+}
+
+// card/verify: trả "valid"/"invalid"; thẻ hợp lệ có email thì gửi OTP tới email đó.
+func (a *App) mqttCardVerify(deviceID, uid string) error {
+	valid, err := a.cards.Contains(uid)
+	if err != nil {
+		return err
+	}
+	result := "invalid"
+	if valid {
+		result = "valid"
+	}
+	a.pub.Publish(topicCardVerifyResult(deviceID), result)
+	log.Printf("[CARD] verify %s uid=%s -> %s", deviceID, uid, result)
+
+	if !valid {
+		return nil
+	}
+	card, err := a.cards.Find(uid)
+	if err != nil {
+		return err
+	}
+	if card == nil || card.Email == "" {
+		return nil
+	}
+	rec, err := a.otp.Issue(deviceID, card.Email)
+	if err != nil {
+		return err
+	}
+	if err := a.notify(rec); err != nil {
+		return err
+	}
+	log.Printf("[OTP] access OTP sent to %s for device=%s", card.Email, deviceID)
+	return nil
 }
