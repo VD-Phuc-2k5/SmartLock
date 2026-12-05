@@ -26,8 +26,9 @@ constexpr uint32_t TIMEOUT_MS = 15000;
 namespace Mqtt
 {
 constexpr uint16_t PORT = 1883;
-// otp, verify/enroll results, face capture, enroll start/cancel (+2 spare).
-constexpr uint8_t MAX_SUBSCRIPTIONS = 8;
+// otp, verify/enroll results, face capture, card enroll start/cancel,
+// face enroll start/cancel (+2 spare).
+constexpr uint8_t MAX_SUBSCRIPTIONS = 10;
 // How long to wait for the server's card verify/enroll answer.
 constexpr uint32_t ANSWER_TIMEOUT_MS = 5000;
 } // namespace Mqtt
@@ -118,6 +119,15 @@ constexpr char CARD_ENROLL_START[] = SMARTLOCK_TOPIC("card/enroll/start");
 constexpr char CARD_ENROLL_CANCEL[] = SMARTLOCK_TOPIC("card/enroll/cancel");
 // Device -> server: enrollment screen state: ready | cancelled | timeout | busy.
 constexpr char CARD_ENROLL_STATE[] = SMARTLOCK_TOPIC("card/enroll/state");
+// Device -> server: every access decision, JSON {uid, method, result, reason, ageMs}.
+constexpr char ACCESS_LOG[] = SMARTLOCK_TOPIC("access/log");
+// Device -> server: face step progress, JSON {phase, state, uid, sample, total, message}.
+constexpr char FACE_STATUS[] = SMARTLOCK_TOPIC("face/status");
+// Server/web -> device: enroll the face of card <payload> / stop the face step.
+constexpr char FACE_ENROLL_START[] = SMARTLOCK_TOPIC("face/enroll/start");
+constexpr char FACE_CANCEL[] = SMARTLOCK_TOPIC("face/cancel");
+// Device -> server: "online" (retained) on connect, "offline" as the last will.
+constexpr char STATUS[] = SMARTLOCK_TOPIC("status");
 // Server/web -> device: take the face capture now (same as '#' on the keypad).
 constexpr char FACE_CAPTURE[] = SMARTLOCK_TOPIC("face/capture");
 } // namespace Topics

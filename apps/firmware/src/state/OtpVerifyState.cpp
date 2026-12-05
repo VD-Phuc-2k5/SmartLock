@@ -29,6 +29,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
         if (key == 'D')
         {
             waitingForDecision = false;
+            if (forAccess)
+            {
+                ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP max attempts");
+            }
             forAccess = false;
 
             ctx.otp.clear();
@@ -84,6 +88,8 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
         {
             forAccess = false;
             ctx.verifyingForAccess = false;
+            ctx.access.record(ctx.pendingCardUid, "otp", true,
+                              AppConfig::Face::REQUIRED ? "card+face+otp" : "card+otp");
 
             ctx.lcd.clear();
             ctx.lcd.print("Access granted");
@@ -133,6 +139,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
 
     case IOtpService::VerifyResult::Expired:
         Serial.println("[OTP] OTP expired");
+        if (forAccess)
+        {
+            ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP expired");
+        }
 
         ctx.otp.clear();
         ctx.verifyingForAccess = false;
@@ -148,6 +158,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
 
     case IOtpService::VerifyResult::Inactive:
         Serial.println("[OTP] OTP inactive");
+        if (forAccess)
+        {
+            ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP unavailable");
+        }
 
         ctx.otp.clear();
         ctx.verifyingForAccess = false;

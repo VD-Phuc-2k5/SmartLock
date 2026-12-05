@@ -17,6 +17,7 @@
 #include "../door/DoorLock.h"
 #include "../face/FaceService.h"
 #include "../rfid/CardCache.h"
+#include "../log/AccessLogger.h"
 
 class LockController
 {
@@ -38,6 +39,12 @@ class LockController
     // Web asks to enter / leave card enrollment (topics card/enroll/start|cancel).
     void onRemoteEnrollStart();
     void onRemoteEnrollCancel();
+    // Web asks to enroll the face of a card / stop the face step
+    // (topics face/enroll/start|cancel).
+    void onRemoteFaceEnroll(const String &uid);
+    void onRemoteFaceCancel();
+    // Face step progress for the web (topic face/status). phase: enroll | verify.
+    void publishFace(const char *phase, const char *state, unsigned sample = 0, const char *message = nullptr);
     // Web/server capture request (topic face/capture), same as '#' in a face step.
     void onFaceCapture();
     void requestNewOtp();
@@ -52,6 +59,7 @@ class LockController
     AccessIndicator &indicator;
     DoorLock &doorLock;
     FaceService &face;
+    AccessLogger access;
 
     IdleState idleState;
     OtpVerifyState otpVerifyState;
