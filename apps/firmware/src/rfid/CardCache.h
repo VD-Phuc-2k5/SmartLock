@@ -5,8 +5,9 @@
 // Cards the server accepted, kept in NVS (namespace "cards") so a known card
 // can still open the door, together with its face, while the network is down.
 //
-// Kept in sync whenever the server answers: "valid" or an enrollment adds the
-// card, "invalid" removes it. A card deleted on the server while the lock is
+// Kept in sync whenever the server answers card/verify: "valid" adds the card,
+// "invalid" removes it. Enrolling does not add it: a new card first has to be
+// assigned to a user on the web. A card deleted on the server while the lock is
 // offline is only removed the next time it is scanned online.
 class CardCache
 {
