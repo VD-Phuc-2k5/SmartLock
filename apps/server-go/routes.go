@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,7 +161,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	h := w.Header()
 	h.Add("Vary", "Origin")
-	if origin != "" && origin == a.cfg.ClientOrigin {
+	if origin != "" && a.listedOrigin(origin) {
 		h.Set("Access-Control-Allow-Origin", origin)
 		h.Set("Access-Control-Allow-Credentials", "true")
 		h.Set("Access-Control-Allow-Methods", corsMethods)
@@ -173,11 +174,39 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Chống CSRF: request ghi dữ liệu từ trình duyệt phải đến từ web của mình.
 	// Board không gửi header Origin nên không bị ảnh hưởng.
-	if origin != "" && origin != a.cfg.ClientOrigin && r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if origin != "" && !a.originAllowed(r, origin) && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeError(w, http.StatusForbidden, "origin not allowed")
 		return
 	}
 	a.mux.ServeHTTP(w, r)
+}
+
+// listedOrigin: origin nằm trong CLIENT_ORIGIN (có thể nhiều, cách nhau dấu phẩy).
+func (a *App) listedOrigin(origin string) bool {
+	for _, o := range strings.Split(a.cfg.ClientOrigin, ",") {
+		if strings.TrimSpace(o) == origin {
+			return true
+		}
+	}
+	return false
+}
+
+// originAllowed: origin đã khai báo, hoặc cùng host với request. Web chạy qua proxy
+// của Next (cùng cổng với trang) nên host thật nằm ở X-Forwarded-Host; trang lạ không
+// tự đặt được header này (trình duyệt bắt preflight, CORS không cho).
+func (a *App) originAllowed(r *http.Request, origin string) bool {
+	if a.listedOrigin(origin) {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := r.Host
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		host = strings.TrimSpace(strings.Split(fwd, ",")[0])
+	}
+	return strings.EqualFold(u.Host, host)
 }
 
 func (a *App) health(w http.ResponseWriter, r *http.Request) {

@@ -8,9 +8,7 @@
   "license": "ISC",
   "type": "module",
   "scripts": {
-    "prepare": "husky",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "prepare": "husky"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
@@ -41,14 +39,12 @@
   },
   "dependencies": {
     "dotenv": "^18.0.10",
+    "lucide-react": "^1.87.0",
     "mqtt": "^5.16.1",
     "next": "16.3.7",
     "nodemailer": "^10.6.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "ws": "^8.23.1"
-  },
-  "scripts": {
-    "prepare": "husky"
   }
 }
