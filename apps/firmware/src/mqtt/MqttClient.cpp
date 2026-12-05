@@ -52,6 +52,12 @@ void MqttClient::begin()
         mqttCfg.credentials.authentication.password = cfg.mqttPassword.c_str();
     }
 
+    // The broker publishes "offline" (retained) when the lock drops off.
+    mqttCfg.session.last_will.topic = AppConfig::Topics::STATUS;
+    mqttCfg.session.last_will.msg = "offline";
+    mqttCfg.session.last_will.qos = QOS;
+    mqttCfg.session.last_will.retain = 1;
+
     mqttCfg.network.reconnect_timeout_ms = 5000;
     mqttCfg.network.timeout_ms = 5000;
 
@@ -115,6 +121,7 @@ void MqttClient::handleEvent(esp_mqtt_event_handle_t event)
         {
             esp_mqtt_client_subscribe(client, subscriptions[i].topic, QOS);
         }
+        esp_mqtt_client_enqueue(client, AppConfig::Topics::STATUS, "online", 0, QOS, 1, true);
         break;
 
     case MQTT_EVENT_DISCONNECTED:

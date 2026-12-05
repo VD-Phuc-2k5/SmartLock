@@ -67,42 +67,70 @@ func (a *App) setEnroll(s enrollStatus) {
 
 // deviceRegistry: các mạch đã từng gửi MQTT (và DEVICE_ID trong cấu hình).
 type deviceRegistry struct {
-	mu       sync.Mutex
-	lastSeen map[string]time.Time
+	mu      sync.Mutex
+	devices map[string]*deviceState
+}
+
+type deviceState struct {
+	lastSeen time.Time
+	online   *bool // nil = chưa nhận topic status
+}
+
+type deviceInfo struct {
+	ID       string     `json:"id"`
+	Online   *bool      `json:"online"` // null = chưa rõ (firmware cũ hoặc chưa kết nối)
+	LastSeen *time.Time `json:"lastSeen"`
 }
 
 func newDeviceRegistry(ids ...string) *deviceRegistry {
-	r := &deviceRegistry{lastSeen: map[string]time.Time{}}
+	r := &deviceRegistry{devices: map[string]*deviceState{}}
 	for _, id := range ids {
 		if id != "" {
-			r.lastSeen[id] = time.Time{}
+			r.devices[id] = &deviceState{}
 		}
 	}
 	return r
 }
 
+func (r *deviceRegistry) get(id string) *deviceState {
+	d, ok := r.devices[id]
+	if !ok {
+		d = &deviceState{}
+		r.devices[id] = d
+	}
+	return d
+}
+
 func (r *deviceRegistry) seen(id string, at time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastSeen[id] = at
+	r.get(id).lastSeen = at
 }
 
-type deviceInfo struct {
-	ID       string     `json:"id"`
-	LastSeen *time.Time `json:"lastSeen"`
+func (r *deviceRegistry) setOnline(id string, online bool, at time.Time) deviceInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.get(id)
+	d.online = &online
+	d.lastSeen = at
+	return d.info(id)
+}
+
+func (d *deviceState) info(id string) deviceInfo {
+	out := deviceInfo{ID: id, Online: d.online}
+	if !d.lastSeen.IsZero() {
+		t := d.lastSeen
+		out.LastSeen = &t
+	}
+	return out
 }
 
 func (r *deviceRegistry) list() []deviceInfo {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]deviceInfo, 0, len(r.lastSeen))
-	for id, t := range r.lastSeen {
-		d := deviceInfo{ID: id}
-		if !t.IsZero() {
-			t := t
-			d.LastSeen = &t
-		}
-		out = append(out, d)
+	out := make([]deviceInfo, 0, len(r.devices))
+	for id, d := range r.devices {
+		out = append(out, d.info(id))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -136,7 +164,12 @@ func (a *App) enrollDevice(w http.ResponseWriter, r *http.Request) (string, bool
 	if !decodeJSON(w, r, &req) {
 		return "", false
 	}
-	id, ok := a.devices.resolve(strings.TrimSpace(req.DeviceID))
+	return a.resolveDevice(w, req.DeviceID)
+}
+
+// resolveDevice: deviceId được chỉ định, hoặc mạch duy nhất đang biết; sai thì trả 400.
+func (a *App) resolveDevice(w http.ResponseWriter, deviceID string) (string, bool) {
+	id, ok := a.devices.resolve(strings.TrimSpace(deviceID))
 	if !ok {
 		writeError(w, http.StatusBadRequest, "deviceId is required")
 		return "", false

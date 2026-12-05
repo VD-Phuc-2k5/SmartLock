@@ -51,6 +51,9 @@ type Config struct {
 	// (khớp CONFIG_SMARTLOCK_DEVICE_ID của firmware).
 	DeviceID string
 
+	// Múi giờ IANA cho thống kê theo ngày/giờ.
+	TimeZone string
+
 	MasterPassword string // mật khẩu master cho bước xác thực quản trị trên web
 
 	// Admin đầu tiên, chỉ tạo khi DB chưa có admin nào.
@@ -96,6 +99,8 @@ func loadConfig() Config {
 		ElevationTTL: time.Duration(envInt("ELEVATION_TTL_MINUTES", 10)) * time.Minute,
 
 		DeviceID: env("DEVICE_ID", ""),
+
+		TimeZone: env("TIME_ZONE", "Asia/Ho_Chi_Minh"),
 
 		MasterPassword: env("MASTER_PASSWORD", ""),
 

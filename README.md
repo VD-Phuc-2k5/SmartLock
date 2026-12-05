@@ -84,18 +84,23 @@ mosquitto_sub -V mqttv31 -h <IP_VPS> -p 1883 -u smartlock -P <mật khẩu> -t '
 
 Tiền tố `smartlock/device/<DEVICE_ID>/`.
 
-| Topic                | Chiều         | Nội dung                                       |
-| -------------------- | ------------- | ---------------------------------------------- |
-| `otp/request`        | mạch → server | Xin OTP (sau mật khẩu master trên keypad)      |
-| `otp`                | server → mạch | Mã OTP 6 số                                    |
-| `card/verify`        | mạch → server | UID thẻ vừa quẹt                               |
-| `card/verify/result` | server → mạch | `valid` / `invalid`                            |
-| `card/enroll`        | mạch → server | UID thẻ quét ở chế độ đăng ký                  |
-| `card/enroll/result` | server → mạch | `ok` / `duplicate`                             |
-| `card/enroll/start`  | server → mạch | Vào chế độ đăng ký thẻ (web đã xác thực admin) |
-| `card/enroll/cancel` | server → mạch | Thoát chế độ đăng ký thẻ                       |
-| `card/enroll/state`  | mạch → server | `ready` / `cancelled` / `timeout` / `busy`     |
-| `face/capture`       | server → mạch | Chụp khuôn mặt ngay (giống phím `#`)           |
+| Topic                | Chiều         | Nội dung                                                                         |
+| -------------------- | ------------- | -------------------------------------------------------------------------------- |
+| `otp/request`        | mạch → server | Xin OTP (sau mật khẩu master trên keypad)                                        |
+| `otp`                | server → mạch | Mã OTP 6 số                                                                      |
+| `card/verify`        | mạch → server | UID thẻ vừa quẹt                                                                 |
+| `card/verify/result` | server → mạch | `valid` / `invalid`                                                              |
+| `card/enroll`        | mạch → server | UID thẻ quét ở chế độ đăng ký                                                    |
+| `card/enroll/result` | server → mạch | `ok` / `duplicate`                                                               |
+| `card/enroll/start`  | server → mạch | Vào chế độ đăng ký thẻ (web đã xác thực admin)                                   |
+| `card/enroll/cancel` | server → mạch | Thoát chế độ đăng ký thẻ                                                         |
+| `card/enroll/state`  | mạch → server | `ready` / `cancelled` / `timeout` / `busy`                                       |
+| `face/capture`       | server → mạch | Chụp khuôn mặt ngay (giống phím `#`)                                             |
+| `face/enroll/start`  | server → mạch | Đăng ký khuôn mặt cho thẻ (payload: UID)                                         |
+| `face/cancel`        | server → mạch | Dừng bước khuôn mặt (giống phím `*`)                                             |
+| `face/status`        | mạch → server | JSON tiến trình khuôn mặt: `phase`, `state`, `uid`, `sample`, `total`, `message` |
+| `access/log`         | mạch → server | JSON mỗi lượt ra/vào: `uid`, `method`, `result`, `reason`, `ageMs`               |
+| `status`             | mạch → server | `online` (retain) khi kết nối, `offline` là last will                            |
 
 ## Vận hành mạch
 

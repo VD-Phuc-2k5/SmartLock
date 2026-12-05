@@ -41,11 +41,13 @@ void FaceEnrollState::prompt(LockController &ctx, const char *hint)
     ctx.lcd.clear();
     ctx.lcd.print(line);
     ctx.lcd.print(POSE_LINES[sample]);
+    ctx.publishFace("enroll", "prompt", sample, hint != nullptr ? hint : POSE_LINES[sample]);
 }
 
 void FaceEnrollState::finish(LockController &ctx, const char *message, bool ok)
 {
     Serial.printf("[FACE] Enrollment %s: %s\n", ok ? "done" : "stopped", message);
+    ctx.publishFace("enroll", ok ? "done" : "failed", sample, message);
     ctx.face.stopSession();
     ctx.lcd.clear();
     ctx.lcd.print(message);
@@ -87,6 +89,7 @@ void FaceEnrollState::onTick(LockController &ctx)
     {
         ctx.lcd.clear();
         ctx.lcd.print("Capturing...");
+        ctx.publishFace("enroll", "capturing", sample);
     }
     else if (poll.hintChanged)
     {
@@ -109,6 +112,7 @@ void FaceEnrollState::handleResult(LockController &ctx, const face_auth::Result 
         deadline = millis() + AppConfig::Face::TIMEOUT_MS;
         autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
         ctx.face.setSample(sample);
+        ctx.publishFace("enroll", "sample", sample);
         ctx.indicator.unlocked(); // short beep: sample stored
         ctx.indicator.locked();
         Serial.printf("[FACE] Sample %u: %s\n", sample + 1, POSES[sample]);

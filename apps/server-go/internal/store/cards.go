@@ -25,16 +25,18 @@ type Card struct {
 	DeviceID   string     `json:"deviceId"`
 	ScannedAt  time.Time  `json:"scannedAt"`
 	AssignedAt *time.Time `json:"assignedAt"`
-	User       *CardUser  `json:"user"`
+	// Số mẫu khuôn mặt mạch đã lưu cho thẻ này (0 = chưa đăng ký khuôn mặt).
+	FaceSamples int       `json:"faceSamples"`
+	User        *CardUser `json:"user"`
 }
 
-const cardSelect = `SELECT c.uid, c.status, c.device_id, c.scanned_at, c.assigned_at, u.id::text, u.full_name, u.email
+const cardSelect = `SELECT c.uid, c.status, c.device_id, c.scanned_at, c.assigned_at, c.face_samples, u.id::text, u.full_name, u.email
 	FROM cards c LEFT JOIN users u ON u.id = c.user_id`
 
 func scanCard(row scanner) (Card, error) {
 	var c Card
 	var id, name, email *string
-	if err := row.Scan(&c.UID, &c.Status, &c.DeviceID, &c.ScannedAt, &c.AssignedAt, &id, &name, &email); err != nil {
+	if err := row.Scan(&c.UID, &c.Status, &c.DeviceID, &c.ScannedAt, &c.AssignedAt, &c.FaceSamples, &id, &name, &email); err != nil {
 		return Card{}, mapErr(err)
 	}
 	if id != nil {
@@ -158,4 +160,24 @@ func (s *Store) CardAccess(ctx context.Context, uid string) (User, bool, error) 
 		return User{}, false, nil
 	}
 	return u, err == nil, err
+}
+
+// SetCardFaceSamples ghi số mẫu khuôn mặt mạch báo về; trả user đang giữ thẻ ("" nếu chưa gán).
+func (s *Store) SetCardFaceSamples(ctx context.Context, uid string, n int) (string, error) {
+	var userID *string
+	err := s.pool.QueryRow(ctx, `UPDATE cards SET face_samples = $2 WHERE uid = $1 RETURNING user_id::text`, uid, n).Scan(&userID)
+	if err != nil {
+		return "", mapErr(err)
+	}
+	return deref(userID), nil
+}
+
+// CardOwner: id user đang giữ thẻ ("" nếu thẻ chưa gán hoặc không tồn tại).
+func (s *Store) CardOwner(ctx context.Context, uid string) (string, error) {
+	var userID *string
+	err := s.pool.QueryRow(ctx, `SELECT user_id::text FROM cards WHERE uid = $1`, uid).Scan(&userID)
+	if err := mapErr(err); err != nil && err != ErrNotFound {
+		return "", err
+	}
+	return deref(userID), nil
 }

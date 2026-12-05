@@ -1,8 +1,10 @@
 #include "LockController.h"
 
+#include <cstdio>
+
 LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator,
                                DoorLock &doorLock, FaceService &face)
-    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face)
+    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face), access(mqtt)
 {
 }
 
@@ -17,6 +19,7 @@ void LockController::setState(IState *state)
 
 void LockController::tick()
 {
+    access.flush();
     if (current)
     {
         current->onTick(*this);
@@ -64,6 +67,69 @@ void LockController::onRemoteEnrollCancel()
     {
         enrollState.cancel(*this);
     }
+}
+
+void LockController::onRemoteFaceEnroll(const String &uid)
+{
+    if (uid.length() == 0 || uid.length() > 31)
+    {
+        Serial.println("[FACE] Web enroll ignored: bad card UID");
+        return;
+    }
+    if (!isIdle() || idleState.busy())
+    {
+        Serial.println("[FACE] Web enroll ignored: lock is busy");
+        pendingCardUid = uid;
+        publishFace("enroll", "busy");
+        return;
+    }
+    Serial.printf("[FACE] Web enroll for card %s\n", uid.c_str());
+    resetInput();
+    pendingCardUid = uid;
+    setState(&faceEnrollState);
+}
+
+void LockController::onRemoteFaceCancel()
+{
+    // Same as '*' on the keypad in a face step.
+    if (current == &faceEnrollState || current == &faceVerifyState)
+    {
+        current->onKey(*this, '*');
+    }
+}
+
+void LockController::publishFace(const char *phase, const char *state, unsigned sample, const char *message)
+{
+    if (!mqtt.isConnected())
+    {
+        return;
+    }
+    char uid[32];
+    size_t n = 0;
+    for (size_t i = 0; i < pendingCardUid.length() && n + 1 < sizeof(uid); i++)
+    {
+        const char c = pendingCardUid[i];
+        if (isxdigit(static_cast<unsigned char>(c)) || c == ':')
+        {
+            uid[n++] = c;
+        }
+    }
+    uid[n] = '\0';
+    char text[40];
+    n = 0;
+    for (const char *p = message; p != nullptr && *p != '\0' && n + 1 < sizeof(text); p++)
+    {
+        if (*p != '"' && *p != '\\' && static_cast<unsigned char>(*p) >= 0x20)
+        {
+            text[n++] = *p;
+        }
+    }
+    text[n] = '\0';
+    char json[200];
+    snprintf(json, sizeof(json),
+             "{\"phase\":\"%s\",\"state\":\"%s\",\"uid\":\"%s\",\"sample\":%u,\"total\":%u,\"message\":\"%s\"}", phase,
+             state, uid, sample, AppConfig::Face::SAMPLES, text);
+    mqtt.publish(AppConfig::Topics::FACE_STATUS, json);
 }
 
 void LockController::onKey(char key)
