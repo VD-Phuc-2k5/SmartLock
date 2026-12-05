@@ -60,6 +60,8 @@ pnpm nx run-many -t dev webrtc --parallel  # chạy tất cả cùng lúc
 - DB còn bảng `users` cũ của `server/` (cột `uid`) thì bảng đó được đổi tên thành `legacy_users`;
   thẻ có email thành user mới (chưa có mật khẩu) + thẻ active, thẻ không email thành thẻ chờ gán.
 - Admin đầu tiên: đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Gắn thẻ trên web cần thêm `MASTER_PASSWORD` + OTP gửi về email admin.
+- Đăng ký thẻ từ web: admin qua bước mật khẩu master + OTP → `POST /api/enroll/start` → mạch hiện "Scan card"
+  (chờ 60 giây) → thẻ quét được lưu ở trạng thái chờ gán và hiện ngay trên web qua `GET /api/events` (SSE).
 - Test cần DB: `TEST_DATABASE_URL=postgres://...?...sslmode=disable pnpm nx test server-go` (mỗi test dùng một schema tạm). Không đặt thì các test DB bị bỏ qua.
 
 ## Firmware
@@ -77,6 +79,23 @@ Mosquitto trên VPS, **chỉ hỗ trợ MQTT 3.1**. Khi dùng CLI phải thêm `
 ```sh
 mosquitto_sub -V mqttv31 -h <IP_VPS> -p 1883 -u smartlock -P <mật khẩu> -t '#' -v
 ```
+
+## Topic MQTT
+
+Tiền tố `smartlock/device/<DEVICE_ID>/`.
+
+| Topic                | Chiều         | Nội dung                                       |
+| -------------------- | ------------- | ---------------------------------------------- |
+| `otp/request`        | mạch → server | Xin OTP (sau mật khẩu master trên keypad)      |
+| `otp`                | server → mạch | Mã OTP 6 số                                    |
+| `card/verify`        | mạch → server | UID thẻ vừa quẹt                               |
+| `card/verify/result` | server → mạch | `valid` / `invalid`                            |
+| `card/enroll`        | mạch → server | UID thẻ quét ở chế độ đăng ký                  |
+| `card/enroll/result` | server → mạch | `ok` / `duplicate`                             |
+| `card/enroll/start`  | server → mạch | Vào chế độ đăng ký thẻ (web đã xác thực admin) |
+| `card/enroll/cancel` | server → mạch | Thoát chế độ đăng ký thẻ                       |
+| `card/enroll/state`  | mạch → server | `ready` / `cancelled` / `timeout` / `busy`     |
+| `face/capture`       | server → mạch | Chụp khuôn mặt ngay (giống phím `#`)           |
 
 ## Vận hành mạch
 

@@ -321,7 +321,7 @@ func TestCORSAndNotFound(t *testing.T) {
 
 func TestAuthRequired(t *testing.T) {
 	h := newHarness(t)
-	for _, path := range []string{"/api/auth/me", "/api/users", "/api/cards", "/api/cards/events"} {
+	for _, path := range []string{"/api/auth/me", "/api/users", "/api/cards", "/api/events", "/api/devices"} {
 		st, body := h.api(t, "GET", path, "")
 		expect(t, st, body, 401, `{"error":"login required"}`)
 	}
@@ -580,44 +580,165 @@ func TestCardsFlow(t *testing.T) {
 	expect(t, st, body, 404, `{"error":"card not found"}`)
 }
 
-func TestCardEventsSSE(t *testing.T) {
-	h := newHarness(t)
-	h.login(t, adminEmail, adminPass)
-	req, _ := http.NewRequest("GET", h.srv.URL+"/api/cards/events", nil)
-	res, err := h.client.Do(req)
+// sseReader đọc từng sự kiện SSE ("event: x\ndata: y").
+type sseReader struct {
+	t  *testing.T
+	rd *bufio.Reader
+}
+
+func (h *harness) openEvents(t *testing.T) (*sseReader, func()) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", h.srv.URL+"/api/events", nil)
+	res, err := h.client.Do(req) //nolint:bodyclose // đóng bằng hàm trả về
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = res.Body.Close() }()
-	if res.Header.Get("Content-Type") != "text/event-stream" {
-		t.Fatalf("headers: %v", res.Header)
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events: %d %v", res.StatusCode, res.Header)
 	}
-	rd := bufio.NewReader(res.Body)
-	readEvent := func() string {
-		t.Helper()
-		var sb strings.Builder
-		for {
-			line, err := rd.ReadString('\n')
-			if err != nil {
-				t.Fatal(err)
-			}
-			if line == "\n" {
-				return sb.String()
-			}
-			sb.WriteString(line)
-		}
-	}
-	if ev := readEvent(); ev != ": connected\n" {
+	r := &sseReader{t: t, rd: bufio.NewReader(res.Body)}
+	if ev := r.raw(); ev != ": connected\n" {
 		t.Fatalf("first event %q", ev)
 	}
-	if ev := readEvent(); ev != "data: {\"cards\":[]}\n" {
-		t.Fatalf("initial event %q", ev)
+	return r, func() { _ = res.Body.Close() }
+}
+
+func (r *sseReader) raw() string {
+	r.t.Helper()
+	var sb strings.Builder
+	for {
+		line, err := r.rd.ReadString('\n')
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if line == "\n" {
+			return sb.String()
+		}
+		sb.WriteString(line)
 	}
-	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "B7")
-	ev := readEvent()
-	if !strings.HasPrefix(ev, `data: {"cards":[{"uid":"B7","status":"pending","deviceId":"d1",`) {
-		t.Fatalf("enroll event %q", ev)
+}
+
+// next trả (type, data) của sự kiện kế tiếp.
+func (r *sseReader) next() (string, string) {
+	r.t.Helper()
+	ev := r.raw()
+	typ, data, ok := strings.Cut(ev, "\n")
+	if !ok || !strings.HasPrefix(typ, "event: ") || !strings.HasPrefix(data, "data: ") {
+		r.t.Fatalf("bad event %q", ev)
 	}
+	return strings.TrimPrefix(typ, "event: "), strings.TrimSuffix(strings.TrimPrefix(data, "data: "), "\n")
+}
+
+func (r *sseReader) expect(wantType, wantDataPrefix string) string {
+	r.t.Helper()
+	typ, data := r.next()
+	if typ != wantType || !strings.HasPrefix(data, wantDataPrefix) {
+		r.t.Fatalf("got %s %s, want %s %s...", typ, data, wantType, wantDataPrefix)
+	}
+	return data
+}
+
+func TestEnrollFlowEvents(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	ev, closeEv := h.openEvents(t)
+	defer closeEv()
+	ev.expect("cards", `{"cards":[]}`)
+
+	// Chưa biết mạch nào: phải chỉ định deviceId. Chưa nâng quyền: bị chặn.
+	st, body := h.api(t, "POST", "/api/enroll/start", `{}`)
+	expect(t, st, body, 403, `{"error":"master verification required"}`)
+	h.elevate(t)
+	st, body = h.api(t, "POST", "/api/enroll/start", `{}`)
+	expect(t, st, body, 400, `{"error":"deviceId is required"}`)
+	st, body = h.api(t, "POST", "/api/enroll/start", `{"deviceId":"a/#"}`)
+	expect(t, st, body, 400, `{"error":"invalid deviceId"}`)
+
+	// Mạch d1 đã gửi MQTT -> là mạch duy nhất, không cần chỉ định.
+	h.app.handleMQTTMessage("smartlock/device/d1/otp/request", "")
+	_, body = h.api(t, "GET", "/api/devices", "")
+	if !strings.Contains(body, `"id":"d1"`) {
+		t.Fatalf("devices %s", body)
+	}
+	st, body = h.api(t, "POST", "/api/enroll/start", `{}`)
+	expectStatus(t, st, body, 200)
+	started := decode[enrollStatus](t, body)
+	if started.State != "started" || started.DeviceID != "d1" || started.StartedBy != adminEmail || started.ExpiresAt <= time.Now().UnixMilli() {
+		t.Fatalf("started %+v", started)
+	}
+	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/card/enroll/start", "1"}) {
+		t.Fatalf("published %v", last)
+	}
+	ev.expect("enroll", `{"state":"started","deviceId":"d1","startedBy":"admin@example.test"`)
+
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll/state", "ready")
+	ev.expect("enroll", `{"state":"ready","deviceId":"d1","startedBy":"admin@example.test","expiresAt":`)
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll/state", "bogus") // bỏ qua
+
+	// Web mở lại trang: vẫn thấy phiên đang chạy.
+	_, body = h.api(t, "GET", "/api/enroll", "")
+	if !strings.HasPrefix(body, `{"enroll":{"state":"ready","deviceId":"d1"`) {
+		t.Fatalf("enroll %s", body)
+	}
+
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "CA:FE")
+	ev.expect("card.scanned", `{"card":{"uid":"CA:FE","status":"pending","deviceId":"d1"`)
+	ev.expect("enroll", `{"state":"scanned","deviceId":"d1","uid":"CA:FE"`)
+	ev.expect("cards", `{"cards":[{"uid":"CA:FE","status":"pending"`)
+
+	// Quét lại thẻ đã có: added=false.
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "CA:FE")
+	if data := ev.expect("card.scanned", `{"card":{"uid":"CA:FE"`); !strings.HasSuffix(data, `"added":false}`) {
+		t.Fatalf("rescan %s", data)
+	}
+	ev.expect("enroll", `{"state":"scanned"`)
+	ev.expect("cards", `{"cards":[`)
+
+	st, body = h.api(t, "POST", "/api/enroll/cancel", `{"deviceId":"d1"}`)
+	expectStatus(t, st, body, 204)
+	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/card/enroll/cancel", "1"}) {
+		t.Fatalf("published %v", last)
+	}
+	ev.expect("enroll", `{"state":"cancelled","deviceId":"d1"`)
+}
+
+func TestEventsForUsers(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	h.api(t, "POST", "/api/users", `{"fullName":"U","email":"u@example.test","password":"`+userPassword+`"}`)
+	h.logout()
+	h.login(t, "u@example.test", userPassword)
+	ev, closeEv := h.openEvents(t)
+	defer closeEv()
+
+	// User thường: không nhận sự kiện của admin, chỉ sự kiện công khai hoặc của chính mình.
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "AA")
+	_, me := h.api(t, "GET", "/api/auth/me", "")
+	myID := decode[userResponse](t, me).User.ID
+	h.app.events.Publish(Event{Type: "test.other", Data: 1, UserID: "someone-else"})
+	h.app.events.Publish(Event{Type: "test.mine", Data: 2, UserID: myID})
+	h.app.events.Publish(Event{Type: "test.public", Data: 3})
+	ev.expect("test.mine", "2")
+	ev.expect("test.public", "3")
+
+	st, body := h.api(t, "GET", "/api/devices", "")
+	expect(t, st, body, 403, `{"error":"admin only"}`)
+}
+
+func TestEventHubSlowClient(t *testing.T) {
+	hub := newEventHub()
+	sub, unsubscribe := hub.subscribe(store.User{Role: store.RoleAdmin})
+	for i := range eventBuffer + 1 {
+		hub.Publish(Event{Type: "x", Data: i})
+	}
+	n := 0
+	for range sub.ch {
+		n++
+	}
+	if n != eventBuffer {
+		t.Fatalf("received %d", n)
+	}
+	unsubscribe() // gọi sau khi đã bị ngắt: không panic
 }
 
 func TestMQTTMisc(t *testing.T) {

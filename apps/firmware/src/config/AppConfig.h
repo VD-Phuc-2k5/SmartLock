@@ -26,7 +26,8 @@ constexpr uint32_t TIMEOUT_MS = 15000;
 namespace Mqtt
 {
 constexpr uint16_t PORT = 1883;
-constexpr uint8_t MAX_SUBSCRIPTIONS = 4;
+// otp, verify/enroll results, face capture, enroll start/cancel (+2 spare).
+constexpr uint8_t MAX_SUBSCRIPTIONS = 8;
 // How long to wait for the server's card verify/enroll answer.
 constexpr uint32_t ANSWER_TIMEOUT_MS = 5000;
 } // namespace Mqtt
@@ -41,6 +42,12 @@ constexpr unsigned long FAILURE_DELAY_MS = 1500;
 // How long to wait for the server OTP after the card (and face) passed.
 constexpr uint32_t WAIT_MS = 30000;
 } // namespace Otp
+
+namespace Enroll
+{
+// How long "Scan card" waits for a card (must match enrollWindow on the server).
+constexpr uint32_t WAIT_MS = 60000;
+} // namespace Enroll
 
 namespace Password
 {
@@ -105,6 +112,12 @@ constexpr char CARD_ENROLL[] = SMARTLOCK_TOPIC("card/enroll");
 constexpr char CARD_VERIFY[] = SMARTLOCK_TOPIC("card/verify");
 constexpr char CARD_ENROLL_RESULT[] = SMARTLOCK_TOPIC("card/enroll/result");
 constexpr char CARD_VERIFY_RESULT[] = SMARTLOCK_TOPIC("card/verify/result");
+// Server/web -> device: enter / leave card enrollment (the web did the master
+// password + OTP check instead of the keypad).
+constexpr char CARD_ENROLL_START[] = SMARTLOCK_TOPIC("card/enroll/start");
+constexpr char CARD_ENROLL_CANCEL[] = SMARTLOCK_TOPIC("card/enroll/cancel");
+// Device -> server: enrollment screen state: ready | cancelled | timeout | busy.
+constexpr char CARD_ENROLL_STATE[] = SMARTLOCK_TOPIC("card/enroll/state");
 // Server/web -> device: take the face capture now (same as '#' on the keypad).
 constexpr char FACE_CAPTURE[] = SMARTLOCK_TOPIC("face/capture");
 } // namespace Topics

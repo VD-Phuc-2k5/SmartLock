@@ -39,6 +39,33 @@ void LockController::onFaceCapture()
     }
 }
 
+void LockController::onRemoteEnrollStart()
+{
+    if (current == &enrollState)
+    {
+        // Already waiting: tell the web again (e.g. the page was reloaded).
+        mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, "ready");
+        return;
+    }
+    if (!isIdle() || idleState.busy())
+    {
+        Serial.println("[ENROLL] Web start ignored: lock is busy");
+        mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, "busy");
+        return;
+    }
+    Serial.println("[ENROLL] Started from the web");
+    resetInput();
+    setState(&enrollState);
+}
+
+void LockController::onRemoteEnrollCancel()
+{
+    if (current == &enrollState)
+    {
+        enrollState.cancel(*this);
+    }
+}
+
 void LockController::onKey(char key)
 {
     if (current)

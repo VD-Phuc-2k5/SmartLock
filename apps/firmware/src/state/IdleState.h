@@ -13,6 +13,12 @@ class IdleState : public IState
     void onOtpReceived(LockController &ctx) override;
     void onTick(LockController &ctx) override;
 
+    // A card is being checked with the server.
+    bool busy() const
+    {
+        return checking;
+    }
+
   private:
     // No server answer: use the offline card list (card + face, no OTP).
     void checkOffline(LockController &ctx);

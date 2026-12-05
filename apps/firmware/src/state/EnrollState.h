@@ -13,7 +13,13 @@ class EnrollState : public IState
     void onOtpReceived(LockController &ctx) override;
     void onTick(LockController &ctx) override;
 
+    // Leave enrollment (web cancel or '#'), telling the server.
+    void cancel(LockController &ctx);
+
   private:
-    bool enrolling = false; // card/enroll sent, waiting for the answer
+    void publishState(LockController &ctx, const char *state);
+
+    uint32_t waitingSince = 0; // "Scan card" shown, waiting for a card
+    bool enrolling = false;    // card/enroll sent, waiting for the answer
     uint32_t enrollingSince = 0;
 };
