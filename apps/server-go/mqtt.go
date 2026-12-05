@@ -16,7 +16,15 @@ const (
 	topicCardVerify = "smartlock/device/+/card/verify"
 	// Mạch báo trạng thái chế độ đăng ký thẻ: ready | cancelled | timeout | busy.
 	topicCardEnrollState = "smartlock/device/+/card/enroll/state"
+	topicAccessLog       = "smartlock/device/+/access/log"
+	topicFaceStatus      = "smartlock/device/+/face/status"
+	topicDeviceStatus    = "smartlock/device/+/status"
 )
+
+func topicFaceEnrollStart(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/face/enroll/start"
+}
+func topicFaceCancel(deviceID string) string { return "smartlock/device/" + deviceID + "/face/cancel" }
 
 func topicOTP(deviceID string) string { return "smartlock/device/" + deviceID + "/otp" }
 func topicCardEnrollResult(deviceID string) string {
@@ -83,7 +91,10 @@ func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 	// Mỗi lần (re)connect thì subscribe lại.
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
 		log.Printf("[MQTT] connected %s", cfg.MQTTBrokerURL)
-		for _, topic := range []string{topicOTPRequest, topicCardEnroll, topicCardVerify, topicCardEnrollState} {
+		for _, topic := range []string{
+			topicOTPRequest, topicCardEnroll, topicCardVerify, topicCardEnrollState,
+			topicAccessLog, topicFaceStatus, topicDeviceStatus,
+		} {
 			t := c.Subscribe(topic, 0, onMessage)
 			go func(topic string) {
 				if t.Wait() && t.Error() != nil {
@@ -110,12 +121,19 @@ func (a *App) handleMQTTMessage(topic, message string) {
 	if deviceID == "" {
 		return
 	}
-	a.devices.seen(deviceID, time.Now())
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	var err error
 	switch {
+	case topic == "smartlock/device/"+deviceID+"/status":
+		// status (online/offline, retained): không tính là "vừa thấy" khi broker gửi LWT.
+		a.mqttDeviceStatus(deviceID, message)
+		return
+	case strings.HasSuffix(topic, "/access/log"):
+		err = a.mqttAccessLog(ctx, deviceID, message)
+	case strings.HasSuffix(topic, "/face/status"):
+		err = a.mqttFaceStatus(ctx, deviceID, message)
 	case strings.HasSuffix(topic, "/card/enroll/state"):
 		a.mqttEnrollState(deviceID, strings.TrimSpace(message))
 	case strings.HasSuffix(topic, "/otp/request"):
@@ -125,6 +143,7 @@ func (a *App) handleMQTTMessage(topic, message string) {
 	case strings.HasSuffix(topic, "/card/verify"):
 		err = a.mqttCardVerify(ctx, deviceID, strings.TrimSpace(message))
 	}
+	a.devices.seen(deviceID, time.Now())
 	if err != nil {
 		log.Printf("[MQTT] handler error: %v", err)
 	}

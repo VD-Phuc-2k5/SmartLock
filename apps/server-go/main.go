@@ -22,6 +22,9 @@ func main() {
 		log.Fatalf("[CONFIG] load .env: %v", err)
 	}
 	cfg := loadConfig()
+	if _, err := time.LoadLocation(cfg.TimeZone); err != nil {
+		log.Fatalf("[CONFIG] TIME_ZONE=%q: %v", cfg.TimeZone, err)
+	}
 	if cfg.MQTTProtocolVersion != 3 && cfg.MQTTProtocolVersion != 4 {
 		log.Fatalf("[CONFIG] MQTT_PROTOCOL_VERSION=%d not supported (use 3 or 4)", cfg.MQTTProtocolVersion)
 	}
