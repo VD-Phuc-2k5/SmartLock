@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,8 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"smartlock/server-go/internal/store"
 )
 
 // Mailer: gửi email text (SMTPMailer, hoặc bản giả khi test).
@@ -23,34 +27,37 @@ type Mailer interface {
 // App giữ trạng thái dùng chung giữa các handler.
 type App struct {
 	cfg        Config
+	db         *store.Store
 	pub        Publisher
 	mqttOpen   func() bool // cho /health
-	otp        *OTPService
-	cards      *CardStore
+	otp        *OTPService // OTP của board (MQTT) và /api/otp
+	elevOTP    *OTPService // OTP nâng quyền web: tách riêng để /api/otp không ghi đè được
 	cardEvents *CardEventBus
+	publishMu  sync.Mutex // giữ thứ tự các snapshot thẻ gửi qua SSE
+	limiter    *attemptLimiter
 	mailer     Mailer
 	camera     *CameraHub
 	captureDir string // nơi lưu ảnh chụp cuối (data/captures)
+	mux        *http.ServeMux
 
 	forwardClient *http.Client
 	forwardFailed atomic.Bool // chỉ log lỗi forward frame một lần, tránh spam log
 }
 
-func newApp(cfg Config, pub Publisher, mailer Mailer) *App {
+func newApp(cfg Config, db *store.Store, pub Publisher, mailer Mailer) *App {
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = "."
 	}
-	cards := newCardStore(cfg.CardFile)
-	cardEvents := newCardEventBus()
-	cards.onChange = cardEvents.Publish
-	return &App{
+	a := &App{
 		cfg:        cfg,
+		db:         db,
 		pub:        pub,
 		mqttOpen:   func() bool { return false },
 		otp:        newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
-		cards:      cards,
-		cardEvents: cardEvents,
+		elevOTP:    newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
+		cardEvents: newCardEventBus(),
+		limiter:    newAttemptLimiter(5, 15*time.Minute),
 		mailer:     mailer,
 		camera:     newCameraHub(),
 		captureDir: filepath.Join(cwd, "data", "captures"),
@@ -65,6 +72,8 @@ func newApp(cfg Config, pub Publisher, mailer Mailer) *App {
 			},
 		},
 	}
+	a.mux = a.routes()
+	return a
 }
 
 // notify gửi OTP về board qua MQTT và tới email (giống CompositeNotifier).
@@ -77,194 +86,91 @@ func (a *App) notify(rec OTPRecord) error {
 	return nil
 }
 
-// ServeHTTP: router giống apps/server/src/main.ts — so khớp chính xác method
-// và URL gốc của request (kể cả query string), còn lại trả 404.
+func (a *App) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", a.health)
+
+	// Đăng nhập / phiên làm việc.
+	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("POST /api/auth/logout", a.requireAuth(a.logout))
+	mux.HandleFunc("GET /api/auth/me", a.requireAuth(a.me))
+	mux.HandleFunc("PUT /api/auth/password", a.requireAuth(a.changeOwnPassword))
+	mux.HandleFunc("POST /api/auth/elevate", a.requireAdmin(a.elevate))
+	mux.HandleFunc("POST /api/auth/elevate/verify", a.requireAdmin(a.elevateVerify))
+
+	// Người dùng (admin).
+	mux.HandleFunc("GET /api/users", a.requireAdmin(a.listUsers))
+	mux.HandleFunc("POST /api/users", a.requireAdmin(a.createUser))
+	mux.HandleFunc("GET /api/users/{id}", a.requireAdmin(a.getUser))
+	mux.HandleFunc("PATCH /api/users/{id}", a.requireAdmin(a.updateUser))
+	mux.HandleFunc("DELETE /api/users/{id}", a.requireAdmin(a.deleteUser))
+	mux.HandleFunc("PUT /api/users/{id}/password", a.requireAdmin(a.setUserPassword))
+
+	// Thẻ RFID (admin). Gắn thẻ cần đã qua bước mật khẩu master + OTP.
+	mux.HandleFunc("GET /api/cards", a.requireAdmin(a.listCards))
+	mux.HandleFunc("GET /api/cards/events", a.requireAdmin(a.cardEventsStream))
+	mux.HandleFunc("POST /api/cards/{uid}/assign", a.requireElevated(a.assignCard))
+	mux.HandleFunc("POST /api/cards/{uid}/unassign", a.requireAdmin(a.unassignCard))
+	mux.HandleFunc("PATCH /api/cards/{uid}", a.requireAdmin(a.updateCardStatus))
+	mux.HandleFunc("DELETE /api/cards/{uid}", a.requireAdmin(a.deleteCard))
+
+	// Camera: board gửi frame/state không có cookie nên để mở.
+	mux.HandleFunc("POST /api/camera/frame", a.postCameraFrame)
+	mux.HandleFunc("GET /api/camera/state", a.getCameraState)
+	mux.HandleFunc("POST /api/camera/state", a.postCameraState)
+	mux.HandleFunc("GET /api/camera/frame", a.getCameraFrame)
+
+	// OTP thủ công (công cụ debug cũ): chỉ admin.
+	mux.HandleFunc("POST /api/otp", a.requireAdmin(a.postOTP))
+	mux.HandleFunc("POST /api/otp/verify", a.requireAdmin(a.postOTPVerify))
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })
+	return mux
+}
+
+const corsMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isUpgradeRequest(r) {
 		a.handleUpgrade(w, r)
 		return
 	}
 
+	origin := r.Header.Get("Origin")
 	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-	h.Set("Access-Control-Allow-Headers", "Content-Type")
+	h.Add("Vary", "Origin")
+	if origin != "" && origin == a.cfg.ClientOrigin {
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Set("Access-Control-Allow-Credentials", "true")
+		h.Set("Access-Control-Allow-Methods", corsMethods)
+		h.Set("Access-Control-Allow-Headers", "Content-Type")
+	}
 
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-
-	switch r.Method + " " + r.RequestURI {
-	case "GET /health":
-		a.health(w, r)
-	case "GET /api/cards":
-		a.getCards(w, r)
-	case "PUT /api/cards":
-		a.putCards(w, r)
-	case "GET /api/cards/events":
-		a.cardEventsStream(w, r)
-	case "POST /api/camera/frame":
-		a.postCameraFrame(w, r)
-	case "GET /api/camera/state":
-		a.getCameraState(w, r)
-	case "POST /api/camera/state":
-		a.postCameraState(w, r)
-	case "GET /api/camera/frame":
-		a.getCameraFrame(w, r)
-	case "POST /api/otp":
-		a.postOTP(w, r)
-	case "POST /api/otp/verify":
-		a.postOTPVerify(w, r)
-	default:
-		writeError(w, http.StatusNotFound, "not found")
+	// Chống CSRF: request ghi dữ liệu từ trình duyệt phải đến từ web của mình.
+	// Board không gửi header Origin nên không bị ảnh hưởng.
+	if origin != "" && origin != a.cfg.ClientOrigin && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeError(w, http.StatusForbidden, "origin not allowed")
+		return
 	}
+	a.mux.ServeHTTP(w, r)
 }
 
-func (a *App) health(w http.ResponseWriter, _ *http.Request) {
+func (a *App) health(w http.ResponseWriter, r *http.Request) {
+	dbOK := false
+	if a.db != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		dbOK = a.db.Ping(ctx) == nil
+		cancel()
+	}
 	writeJSON(w, http.StatusOK, struct {
 		OK   bool `json:"ok"`
 		MQTT bool `json:"mqtt"`
-	}{true, a.mqttOpen()})
-}
-
-type cardsResponse struct {
-	Cards []Card `json:"cards"`
-}
-
-// ---------- Thẻ RFID ----------
-
-func (a *App) getCards(w http.ResponseWriter, _ *http.Request) {
-	cards, err := a.cards.List()
-	if err != nil {
-		log.Printf("[CARD] list error: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to list cards")
-		return
-	}
-	writeJSON(w, http.StatusOK, cardsResponse{cards})
-}
-
-// PUT /api/cards: client gửi toàn bộ danh sách {cards:[{uid,email}]} để cập nhật email.
-func (a *App) putCards(w http.ResponseWriter, r *http.Request) {
-	fail := func(err error) {
-		log.Printf("[CARD] update error: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to update cards")
-	}
-
-	body, err := readBody(w, r)
-	if err != nil {
-		if isTooLarge(err) {
-			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
-			return
-		}
-		fail(err)
-		return
-	}
-	parsed, err := parseJSONObject(body)
-	if err != nil {
-		fail(err)
-		return
-	}
-	cards, ok := parseCards(parsed["cards"])
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid cards")
-		return
-	}
-	if err := a.cards.ReplaceAll(cards); err != nil { // tự phát sự kiện SSE
-		fail(err)
-		return
-	}
-	writeJSON(w, http.StatusOK, cardsResponse{cards})
-}
-
-// parseCards: phải là mảng; mỗi phần tử là object có uid là chuỗi khác rỗng,
-// email (nếu có) phải là chuỗi.
-func parseCards(v any) ([]Card, bool) {
-	items, ok := v.([]any)
-	if !ok {
-		return nil, false
-	}
-	cards := make([]Card, 0, len(items))
-	for _, item := range items {
-		obj, ok := item.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		uid, ok := obj["uid"].(string)
-		if !ok || uid == "" {
-			return nil, false
-		}
-		email := ""
-		if raw, present := obj["email"]; present {
-			if email, ok = raw.(string); !ok {
-				return nil, false
-			}
-		}
-		cards = append(cards, Card{UID: uid, Email: email})
-	}
-	return cards, true
-}
-
-// GET /api/cards/events: Server-Sent Events, gửi danh sách thẻ mỗi khi thay đổi.
-func (a *App) cardEventsStream(w http.ResponseWriter, r *http.Request) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, "streaming unsupported")
-		return
-	}
-
-	// Mỗi sự kiện là toàn bộ danh sách, nên chỉ cần giữ bản mới nhất chưa gửi.
-	latest := make(chan []Card, 1)
-	unsubscribe := a.cardEvents.Subscribe(func(cards []Card) {
-		select {
-		case <-latest:
-		default:
-		}
-		latest <- cards
-	})
-	defer unsubscribe()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-	if _, err := io.WriteString(w, ": connected\n\n"); err != nil {
-		return
-	}
-	flusher.Flush()
-
-	send := func(cards []Card) error {
-		data, err := marshalJSON(cardsResponse{cards}, "")
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
-			return err
-		}
-		flusher.Flush()
-		return nil
-	}
-
-	cards, err := a.cards.List()
-	if err != nil {
-		log.Printf("[CARD] list error: %v", err)
-		return
-	}
-	if err := send(cards); err != nil {
-		return
-	}
-
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case cards := <-latest:
-			if err := send(cards); err != nil {
-				return
-			}
-		}
-	}
+		DB   bool `json:"db"`
+	}{true, a.mqttOpen(), dbOK})
 }
 
 // ---------- Camera (board POST ảnh JPEG qua Wi-Fi) ----------
@@ -503,6 +409,47 @@ func readJSONObject(w http.ResponseWriter, r *http.Request) (map[string]any, boo
 	return parsed, true
 }
 
+// decodeJSON đọc body JSON vào dst; lỗi thì trả 400/413 và false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	body, err := readBody(w, r)
+	if err != nil {
+		if isTooLarge(err) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+		}
+		return false
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return false
+	}
+	return true
+}
+
+// storeError trả mã HTTP phù hợp cho lỗi từ store; lỗi lạ thì log và trả 500.
+func storeError(w http.ResponseWriter, err error, what string) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, what+" not found")
+	case errors.Is(err, store.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user not found")
+	case errors.Is(err, store.ErrEmailTaken):
+		writeError(w, http.StatusConflict, "email already in use")
+	case errors.Is(err, store.ErrLastAdmin):
+		writeError(w, http.StatusConflict, "cannot remove the last active admin")
+	case errors.Is(err, store.ErrCardUnassigned):
+		writeError(w, http.StatusConflict, "card has no user")
+	case errors.Is(err, store.ErrCardDisabled):
+		writeError(w, http.StatusConflict, "card is disabled")
+	case errors.Is(err, context.Canceled):
+		// client đã ngắt kết nối
+	default:
+		log.Printf("[DB] %s: %v", what, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	data, err := marshalJSON(v, "")
 	if err != nil {
@@ -534,4 +481,18 @@ func isUpgradeRequest(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// marshalJSON giống JSON.stringify: không escape <, >, & và không có newline cuối.
+func marshalJSON(v any, indent string) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if indent != "" {
+		enc.SetIndent("", indent)
+	}
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }

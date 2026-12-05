@@ -3,8 +3,13 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"strconv"
+	"time"
 )
 
 // Config gom toàn bộ cấu hình, đọc từ biến môi trường (giống apps/server/src/config.ts).
@@ -36,11 +41,27 @@ type Config struct {
 	EmailTo      string // nơi nhận OTP khi board gửi otp/request (= SMTP_USER)
 	EmailSubject string
 
-	CardFile string
+	DatabaseURL string
+
+	ClientOrigin string // origin của web Next.js, được phép gửi cookie (CORS)
+	CookieSecure bool   // true khi chạy sau HTTPS
+	// CookieSameSite: lax (mặc định, web và API cùng site) | strict | none (web khác site, bắt buộc Secure)
+	CookieSameSite http.SameSite
+	CardFile       string // cards.json của server-go cũ, import một lần khi khởi động
+
+	SessionTTL   time.Duration
+	ElevationTTL time.Duration // thời gian hiệu lực sau bước mật khẩu master + OTP
+
+	MasterPassword string // mật khẩu master cho bước xác thực quản trị trên web
+
+	// Admin đầu tiên, chỉ tạo khi DB chưa có admin nào.
+	AdminName     string
+	AdminEmail    string
+	AdminPassword string
 }
 
 func loadConfig() Config {
-	return Config{
+	cfg := Config{
 		HTTPPort: env("HTTP_PORT", "3001"),
 
 		MQTTBrokerURL:       env("MQTT_BROKER_URL", "mqtt://localhost:1883"),
@@ -67,8 +88,52 @@ func loadConfig() Config {
 		EmailTo:      env("SMTP_USER", ""),
 		EmailSubject: env("EMAIL_SUBJECT", "Your Smart Lock OTP"),
 
-		CardFile: env("CARD_FILE", "./data/cards.json"),
+		DatabaseURL: databaseURL(),
+
+		ClientOrigin: env("CLIENT_ORIGIN", "http://localhost:3000"),
+		CookieSecure: env("COOKIE_SECURE", "false") == "true",
+		CardFile:     env("CARD_FILE", "./data/cards.json"),
+
+		SessionTTL:   time.Duration(envInt("SESSION_TTL_HOURS", 24*7)) * time.Hour,
+		ElevationTTL: time.Duration(envInt("ELEVATION_TTL_MINUTES", 10)) * time.Minute,
+
+		MasterPassword: env("MASTER_PASSWORD", ""),
+
+		AdminName:     env("ADMIN_NAME", "Quản trị viên"),
+		AdminEmail:    env("ADMIN_EMAIL", ""),
+		AdminPassword: env("ADMIN_PASSWORD", ""),
 	}
+	cfg.CookieSameSite, cfg.CookieSecure = cookieSameSite(env("COOKIE_SAMESITE", "lax"), cfg.CookieSecure)
+	return cfg
+}
+
+// cookieSameSite: SameSite=None chỉ hợp lệ khi có Secure nên bật luôn Secure.
+func cookieSameSite(v string, secure bool) (http.SameSite, bool) {
+	switch v {
+	case "strict":
+		return http.SameSiteStrictMode, secure
+	case "none":
+		return http.SameSiteNoneMode, true
+	case "lax":
+		return http.SameSiteLaxMode, secure
+	}
+	log.Printf("[CONFIG] COOKIE_SAMESITE=%q not supported, using lax", v)
+	return http.SameSiteLaxMode, secure
+}
+
+// databaseURL: DATABASE_URL, hoặc ghép từ POSTGRES_* (giống server/).
+func databaseURL() string {
+	if v := env("DATABASE_URL", ""); v != "" {
+		return v
+	}
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(env("POSTGRES_USER", "smartlock"), env("POSTGRES_PASSWORD", "smartlock")),
+		Host:     net.JoinHostPort(env("POSTGRES_HOST", "localhost"), env("POSTGRES_PORT", "5432")),
+		Path:     "/" + env("POSTGRES_DB", "smartlock"),
+		RawQuery: "sslmode=" + env("POSTGRES_SSLMODE", "disable"),
+	}
+	return u.String()
 }
 
 // randomClientID giống mqtt.js ("mqttjs_" + hex ngẫu nhiên): mỗi tiến trình một ID,
