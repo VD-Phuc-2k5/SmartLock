@@ -1,26 +1,109 @@
 @import 'tailwindcss';
 
+/*
+ * Bảng màu SmartLock. Một màu nhấn (xanh dương), màu ngữ nghĩa đạt tương phản AA
+ * trên nền sáng và tối. Bo góc chỉ dùng 3 mức: xem .claude/skills/smartlock-ui.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-muted: #f1f3f5;
+  --border: #dfe3e8;
+  --fg: #16191d;
+  --fg-muted: #5b6470;
+  --accent: #2257d6;
+  --accent-fg: #ffffff;
+  --accent-soft: #e8eefc;
+  --success: #17783c;
+  --success-soft: #e6f4ea;
+  --danger: #c22a1f;
+  --danger-soft: #fbe9e7;
+  --warning: #8a5a00;
+  --warning-soft: #fdf3dc;
+  --focus: #2257d6;
+  /* Biểu đồ: 2 chuỗi đã kiểm tra bằng validate_palette (light + dark). */
+  --series-granted: #2257d6;
+  --series-denied: #d9731a;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #0f1114;
+    --surface: #16191d;
+    --surface-muted: #1d2126;
+    --border: #2b3037;
+    --fg: #eceef1;
+    --fg-muted: #9aa3ad;
+    --accent: #6d97f5;
+    --accent-fg: #0f1114;
+    --accent-soft: #1b2640;
+    --success: #5fc98a;
+    --success-soft: #142a1c;
+    --danger: #f07a70;
+    --danger-soft: #331816;
+    --warning: #e6b450;
+    --warning-soft: #2e2512;
+    --focus: #6d97f5;
+    --series-granted: #6d97f5;
+    --series-denied: #e76624;
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-series-granted: var(--series-granted);
+  --color-series-denied: var(--series-denied);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Hàng lịch sử mới chèn realtime: sáng lên một lần. */
+@keyframes row-flash {
+  from {
+    background: var(--accent-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+.row-new {
+  animation: row-flash 2.4s ease-out 1;
 }
