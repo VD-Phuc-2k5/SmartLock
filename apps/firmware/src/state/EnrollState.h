@@ -5,6 +5,12 @@
 class EnrollState : public IState
 {
   public:
+    // Showing "Scan card" (not waiting for the server's answer to a scan).
+    bool waitingForCard() const
+    {
+        return !enrolling;
+    }
+
     void onEnter(LockController &ctx) override;
     void onKey(LockController &ctx, char key) override;
     void onCard(LockController &ctx, const String &uid) override;

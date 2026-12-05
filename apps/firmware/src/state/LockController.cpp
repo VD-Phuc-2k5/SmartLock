@@ -47,10 +47,16 @@ void LockController::onRemoteEnrollStart()
     if (current == &enrollState)
     {
         // Already waiting: tell the web again (e.g. the page was reloaded).
-        mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, "ready");
+        // While a scanned card waits for the server, "scanned" comes next instead.
+        if (enrollState.waitingForCard())
+        {
+            mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, "ready");
+        }
         return;
     }
-    if (!isIdle() || idleState.busy())
+    // Someone is using the lock: checking a card, waiting for the access OTP,
+    // or typing on the keypad.
+    if (!isIdle() || idleState.busy() || verifyingForAccess || inputLength > 0)
     {
         Serial.println("[ENROLL] Web start ignored: lock is busy");
         mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, "busy");

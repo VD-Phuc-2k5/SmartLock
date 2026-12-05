@@ -7,6 +7,8 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"smartlock/server-go/internal/store"
 )
 
 // Topic giống apps/server/src/topics.ts. "+" là deviceId.
@@ -181,7 +183,9 @@ func (a *App) mqttCardEnroll(ctx context.Context, deviceID, uid string) error {
 
 	card, err := a.db.GetCard(ctx, uid)
 	if err != nil {
-		return err
+		// Thẻ đã lưu: vẫn báo web (bằng dữ liệu đang có) và cập nhật danh sách thẻ.
+		log.Printf("[CARD] read %s after enroll: %v", uid, err)
+		card = store.Card{UID: uid, Status: store.CardPending, DeviceID: deviceID}
 	}
 	a.events.Publish(Event{Type: eventCardScanned, AdminOnly: true, Data: struct {
 		Card  any  `json:"card"`

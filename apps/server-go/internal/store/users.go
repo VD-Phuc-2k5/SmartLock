@@ -100,6 +100,9 @@ type UserPatch struct {
 func (s *Store) UpdateUser(ctx context.Context, id string, p UserPatch) (User, error) {
 	var out User
 	err := s.tx(ctx, func(tx pgx.Tx) error {
+		if err := lockAdmins(ctx, tx); err != nil {
+			return err
+		}
 		cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols("")+` FROM users WHERE id = $1 FOR UPDATE`, id))
 		if err != nil {
 			return err
@@ -138,6 +141,9 @@ func (s *Store) SetPassword(ctx context.Context, id, hash string) error {
 // DeleteUser xoá user; thẻ của họ quay về trạng thái pending, lịch sử ra vào được giữ.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return mapErr(s.tx(ctx, func(tx pgx.Tx) error {
+		if err := lockAdmins(ctx, tx); err != nil {
+			return err
+		}
 		var role string
 		var active bool
 		if err := tx.QueryRow(ctx, `SELECT role, active FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&role, &active); err != nil {
@@ -154,6 +160,17 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		_, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
 		return err
 	}))
+}
+
+// lockAdmins khoá mọi admin đang hoạt động theo thứ tự id, trước khi khoá user đích.
+// Hai admin cùng lúc hạ quyền nhau sẽ xếp hàng thay vì deadlock.
+func lockAdmins(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM users WHERE role = 'admin' AND active ORDER BY id FOR UPDATE`)
+	if err != nil {
+		return err
+	}
+	rows.Close()
+	return rows.Err()
 }
 
 func ensureOtherAdmin(ctx context.Context, tx pgx.Tx, exceptID string) error {
