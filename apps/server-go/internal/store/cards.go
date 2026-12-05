@@ -100,13 +100,18 @@ func (s *Store) AssignCard(ctx context.Context, uid, userID string) (Card, error
 		if !exists {
 			return ErrUserNotFound
 		}
-		tag, err := tx.Exec(ctx, `UPDATE cards SET user_id = $2, status = 'active', assigned_at = NOW() WHERE uid = $1`, uid, userID)
-		if err != nil {
+		var status string
+		if err := tx.QueryRow(ctx, `SELECT status FROM cards WHERE uid = $1 FOR UPDATE`, uid).Scan(&status); err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
+		// Thẻ đã khoá (thường do mất thẻ) phải mở khoá rõ ràng, gắn lại không được bật nó lên.
+		if status == "disabled" {
+			return ErrCardDisabled
 		}
+		if _, err := tx.Exec(ctx, `UPDATE cards SET user_id = $2, status = 'active', assigned_at = NOW() WHERE uid = $1`, uid, userID); err != nil {
+			return err
+		}
+		var err error
 		out, err = scanCard(tx.QueryRow(ctx, cardSelect+` WHERE c.uid = $1`, uid))
 		return err
 	})
@@ -158,4 +163,41 @@ func (s *Store) CardAccess(ctx context.Context, uid string) (User, bool, error) 
 		return User{}, false, nil
 	}
 	return u, err == nil, err
+}
+
+// LegacyCard: một thẻ trong cards.json của server-go cũ.
+type LegacyCard struct {
+	UID   string
+	Email string
+}
+
+// ImportLegacyCards giống migration legacy_users: có email -> user (chưa có mật khẩu)
+// + thẻ active; không email -> thẻ pending. Thẻ đã có trong DB thì giữ nguyên.
+func (s *Store) ImportLegacyCards(ctx context.Context, cards []LegacyCard) (int, error) {
+	added := 0
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		for _, c := range cards {
+			var userID *string
+			if c.Email != "" {
+				if _, err := tx.Exec(ctx, `INSERT INTO users (full_name, email) VALUES (split_part($1, '@', 1), $1) ON CONFLICT DO NOTHING`, c.Email); err != nil {
+					return err
+				}
+				var id string
+				if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE lower(email) = lower($1)`, c.Email).Scan(&id); err != nil {
+					return err
+				}
+				userID = &id
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO cards (uid, user_id, status, assigned_at)
+				VALUES ($1, $2::uuid, CASE WHEN $2::uuid IS NULL THEN 'pending' ELSE 'active' END,
+				        CASE WHEN $2::uuid IS NULL THEN NULL ELSE NOW() END)
+				ON CONFLICT DO NOTHING`, c.UID, userID)
+			if err != nil {
+				return err
+			}
+			added += int(tag.RowsAffected())
+		}
+		return nil
+	})
+	return added, mapErr(err)
 }

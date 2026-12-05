@@ -38,6 +38,11 @@ func main() {
 		db.Close()
 		log.Fatalf("[DB] create first admin: %v", err)
 	}
+	if err := importCardFile(dbCtx, db, cfg.CardFile); err != nil {
+		dbCancel()
+		db.Close()
+		log.Fatalf("[DB] import %s: %v", cfg.CardFile, err)
+	}
 	dbCancel()
 	defer db.Close()
 

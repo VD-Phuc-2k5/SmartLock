@@ -6,10 +6,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -834,5 +836,80 @@ func TestDotEnvLine(t *testing.T) {
 		if _, _, ok := parseDotEnvLine(line); ok {
 			t.Fatalf("%q should be skipped", line)
 		}
+	}
+}
+
+// /api/otp (OTP của board) không được dùng để vượt qua bước mật khẩu master.
+func TestOTPEndpointCannotElevate(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	u, _ := url.Parse(h.srv.URL)
+	var tok string
+	for _, c := range h.client.Jar.Cookies(u) {
+		if c.Name == sessionCookie {
+			tok = c.Value
+		}
+	}
+	key := "web:" + hashToken(tok)
+	st, body := h.api(t, "POST", "/api/otp", `{"deviceId":"`+key+`","email":"attacker@example.test"}`)
+	expectStatus(t, st, body, 200)
+	code := otpFromText(h.mail.all()[len(h.mail.all())-1].text)
+	st, body = h.api(t, "POST", "/api/auth/elevate/verify", `{"code":"`+code+`"}`)
+	expect(t, st, body, 401, `{"error":"invalid or expired OTP"}`)
+}
+
+func TestAssignDisabledCard(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	if _, err := h.db.EnrollCard(ctx, "DD:01", "d1"); err != nil {
+		t.Fatal(err)
+	}
+	u, err := h.db.CreateUser(ctx, store.NewUser{FullName: "A", Email: "a@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.AssignCard(ctx, "DD:01", u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.SetCardStatus(ctx, "DD:01", "disabled"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.AssignCard(ctx, "DD:01", u.ID); !errors.Is(err, store.ErrCardDisabled) {
+		t.Fatalf("assign disabled: %v", err)
+	}
+}
+
+func TestImportCardFile(t *testing.T) {
+	db := openTestStore(t, "")
+	path := filepath.Join(t.TempDir(), "cards.json")
+	data := `["AA:01", {"uid":"BB:02","email":"Owner@Example.test"}, {"uid":"AA:01"}, {"email":"x"}]`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := importCardFile(ctx, db, path); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := db.ListCards(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range cards {
+		owner := ""
+		if c.User != nil {
+			owner = c.User.Email
+		}
+		got[c.UID] = c.Status + " " + owner
+	}
+	if len(got) != 2 || got["AA:01"] != "pending " || got["BB:02"] != "active Owner@Example.test" {
+		t.Fatalf("cards %v", got)
+	}
+	if _, err := os.Stat(path + ".imported"); err != nil {
+		t.Fatalf("file not renamed: %v", err)
+	}
+	// Lần khởi động sau: không còn file, không import lại.
+	if err := importCardFile(ctx, db, path); err != nil {
+		t.Fatal(err)
 	}
 }

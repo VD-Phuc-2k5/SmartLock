@@ -30,7 +30,8 @@ type App struct {
 	db         *store.Store
 	pub        Publisher
 	mqttOpen   func() bool // cho /health
-	otp        *OTPService
+	otp        *OTPService // OTP của board (MQTT) và /api/otp
+	elevOTP    *OTPService // OTP nâng quyền web: tách riêng để /api/otp không ghi đè được
 	cardEvents *CardEventBus
 	publishMu  sync.Mutex // giữ thứ tự các snapshot thẻ gửi qua SSE
 	limiter    *attemptLimiter
@@ -54,6 +55,7 @@ func newApp(cfg Config, db *store.Store, pub Publisher, mailer Mailer) *App {
 		pub:        pub,
 		mqttOpen:   func() bool { return false },
 		otp:        newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
+		elevOTP:    newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
 		cardEvents: newCardEventBus(),
 		limiter:    newAttemptLimiter(5, 15*time.Minute),
 		mailer:     mailer,
@@ -438,6 +440,8 @@ func storeError(w http.ResponseWriter, err error, what string) {
 		writeError(w, http.StatusConflict, "cannot remove the last active admin")
 	case errors.Is(err, store.ErrCardUnassigned):
 		writeError(w, http.StatusConflict, "card has no user")
+	case errors.Is(err, store.ErrCardDisabled):
+		writeError(w, http.StatusConflict, "card is disabled")
 	case errors.Is(err, context.Canceled):
 		// client đã ngắt kết nối
 	default:
