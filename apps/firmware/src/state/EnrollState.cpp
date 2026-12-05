@@ -5,16 +5,37 @@
 void EnrollState::onEnter(LockController &ctx)
 {
     enrolling = false;
+    waitingSince = millis();
     ctx.lcd.clear();
     ctx.lcd.print("Scan card");
+    publishState(ctx, "ready");
+}
+
+void EnrollState::publishState(LockController &ctx, const char *state)
+{
+    if (ctx.mqtt.isConnected())
+    {
+        ctx.mqtt.publish(AppConfig::Topics::CARD_ENROLL_STATE, state);
+    }
+}
+
+void EnrollState::cancel(LockController &ctx)
+{
+    Serial.println("[ENROLL] Cancelled");
+    enrolling = false;
+    publishState(ctx, "cancelled");
+    ctx.resetInput();
+    ctx.lcd.clear();
+    ctx.lcd.print("Cancelled");
+    delay(AppConfig::FAILURE_DELAY_MS);
+    ctx.setState(&ctx.idleState);
 }
 
 void EnrollState::onKey(LockController &ctx, char key)
 {
     if (key == '#')
     {
-        ctx.resetInput();
-        ctx.setState(&ctx.idleState);
+        cancel(ctx);
     }
 }
 
@@ -47,6 +68,14 @@ void EnrollState::onTick(LockController &ctx)
         enrolling = false;
         Serial.println("[ENROLL] No answer from the server");
         ctx.showDenied("No network");
+        return;
+    }
+
+    if (!enrolling && millis() - waitingSince >= AppConfig::Enroll::WAIT_MS)
+    {
+        Serial.println("[ENROLL] No card scanned in time");
+        publishState(ctx, "timeout");
+        ctx.showDenied("Enroll timeout");
     }
 }
 
@@ -65,9 +94,10 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
     }
 
     enrolling = false;
+    waitingSince = millis(); // without the face step, wait for the next card
 
-    // New or already on the server: either way the card is valid.
-    ctx.cards.add(ctx.pendingCardUid);
+    // Not added to the offline list: a new card waits for an admin to assign it
+    // to a user. The list is updated when the server answers card/verify.
 
     ctx.lcd.clear();
     if (ok)
@@ -80,11 +110,16 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
         ctx.lcd.print("Duplicate");
     }
 
+    delay(AppConfig::Otp::FAILURE_DELAY_MS);
     if (AppConfig::Face::REQUIRED && ctx.pendingCardUid.length() > 0)
     {
-        delay(AppConfig::Otp::FAILURE_DELAY_MS);
         ctx.setState(&ctx.faceEnrollState);
+        return;
     }
+    // No face step: ready for the next card.
+    ctx.lcd.clear();
+    ctx.lcd.print("Scan card");
+    waitingSince = millis();
 }
 
 void EnrollState::onOtpReceived(LockController &ctx)

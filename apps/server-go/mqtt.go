@@ -7,6 +7,8 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"smartlock/server-go/internal/store"
 )
 
 // Topic giống apps/server/src/topics.ts. "+" là deviceId.
@@ -14,11 +16,19 @@ const (
 	topicOTPRequest = "smartlock/device/+/otp/request"
 	topicCardEnroll = "smartlock/device/+/card/enroll"
 	topicCardVerify = "smartlock/device/+/card/verify"
+	// Mạch báo trạng thái chế độ đăng ký thẻ: ready | cancelled | timeout | busy.
+	topicCardEnrollState = "smartlock/device/+/card/enroll/state"
 )
 
 func topicOTP(deviceID string) string { return "smartlock/device/" + deviceID + "/otp" }
 func topicCardEnrollResult(deviceID string) string {
 	return "smartlock/device/" + deviceID + "/card/enroll/result"
+}
+func topicCardEnrollStart(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/card/enroll/start"
+}
+func topicCardEnrollCancel(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/card/enroll/cancel"
 }
 func topicCardVerifyResult(deviceID string) string {
 	return "smartlock/device/" + deviceID + "/card/verify/result"
@@ -75,7 +85,7 @@ func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 	// Mỗi lần (re)connect thì subscribe lại.
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
 		log.Printf("[MQTT] connected %s", cfg.MQTTBrokerURL)
-		for _, topic := range []string{topicOTPRequest, topicCardEnroll, topicCardVerify} {
+		for _, topic := range []string{topicOTPRequest, topicCardEnroll, topicCardVerify, topicCardEnrollState} {
 			t := c.Subscribe(topic, 0, onMessage)
 			go func(topic string) {
 				if t.Wait() && t.Error() != nil {
@@ -102,11 +112,14 @@ func (a *App) handleMQTTMessage(topic, message string) {
 	if deviceID == "" {
 		return
 	}
+	a.devices.seen(deviceID, time.Now())
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	var err error
 	switch {
+	case strings.HasSuffix(topic, "/card/enroll/state"):
+		a.mqttEnrollState(deviceID, strings.TrimSpace(message))
 	case strings.HasSuffix(topic, "/otp/request"):
 		err = a.mqttOTPRequest(deviceID)
 	case strings.HasSuffix(topic, "/card/enroll"):
@@ -148,6 +161,18 @@ func (a *App) mqttCardEnroll(ctx context.Context, deviceID, uid string) error {
 	}
 	a.pub.Publish(topicCardEnrollResult(deviceID), result)
 	log.Printf("[CARD] enroll %s uid=%s -> %s", deviceID, uid, result)
+
+	card, err := a.db.GetCard(ctx, uid)
+	if err != nil {
+		// Thẻ đã lưu: vẫn báo web (bằng dữ liệu đang có) và cập nhật danh sách thẻ.
+		log.Printf("[CARD] read %s after enroll: %v", uid, err)
+		card = store.Card{UID: uid, Status: store.CardPending, DeviceID: deviceID}
+	}
+	a.events.Publish(Event{Type: eventCardScanned, AdminOnly: true, Data: struct {
+		Card  any  `json:"card"`
+		Added bool `json:"added"`
+	}{card, added}})
+	a.setEnroll(enrollStatus{State: enrollScanned, DeviceID: deviceID, UID: uid})
 	a.publishCards(ctx) // thẻ pending quét lại cũng đổi thời điểm quét
 	return nil
 }

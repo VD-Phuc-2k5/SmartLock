@@ -35,6 +35,9 @@ class LockController
     {
         return current == &idleState;
     }
+    // Web asks to enter / leave card enrollment (topics card/enroll/start|cancel).
+    void onRemoteEnrollStart();
+    void onRemoteEnrollCancel();
     // Web/server capture request (topic face/capture), same as '#' in a face step.
     void onFaceCapture();
     void requestNewOtp();
