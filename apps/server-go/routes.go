@@ -31,8 +31,10 @@ type App struct {
 	pub        Publisher
 	mqttOpen   func() bool // cho /health
 	otp        *OTPService
-	cardEvents *CardEventBus
+	events     *EventHub
 	publishMu  sync.Mutex // giữ thứ tự các snapshot thẻ gửi qua SSE
+	enroll     *enrollTracker
+	devices    *deviceRegistry
 	limiter    *attemptLimiter
 	mailer     Mailer
 	camera     *CameraHub
@@ -54,7 +56,9 @@ func newApp(cfg Config, db *store.Store, pub Publisher, mailer Mailer) *App {
 		pub:        pub,
 		mqttOpen:   func() bool { return false },
 		otp:        newOTPService(cfg.OTPLength, time.Duration(cfg.OTPTTLMs)*time.Millisecond),
-		cardEvents: newCardEventBus(),
+		events:     newEventHub(),
+		enroll:     &enrollTracker{now: time.Now},
+		devices:    newDeviceRegistry(cfg.DeviceID),
 		limiter:    newAttemptLimiter(5, 15*time.Minute),
 		mailer:     mailer,
 		camera:     newCameraHub(),
@@ -106,11 +110,19 @@ func (a *App) routes() *http.ServeMux {
 
 	// Thẻ RFID (admin). Gắn thẻ cần đã qua bước mật khẩu master + OTP.
 	mux.HandleFunc("GET /api/cards", a.requireAdmin(a.listCards))
-	mux.HandleFunc("GET /api/cards/events", a.requireAdmin(a.cardEventsStream))
 	mux.HandleFunc("POST /api/cards/{uid}/assign", a.requireElevated(a.assignCard))
 	mux.HandleFunc("POST /api/cards/{uid}/unassign", a.requireAdmin(a.unassignCard))
 	mux.HandleFunc("PATCH /api/cards/{uid}", a.requireAdmin(a.updateCardStatus))
 	mux.HandleFunc("DELETE /api/cards/{uid}", a.requireAdmin(a.deleteCard))
+
+	// Sự kiện realtime (SSE). Admin nhận mọi sự kiện, user chỉ sự kiện của mình.
+	mux.HandleFunc("GET /api/events", a.requireAuth(a.eventsStream))
+
+	// Đăng ký thẻ từ web: bắt đầu cần đã qua bước mật khẩu master + OTP.
+	mux.HandleFunc("GET /api/devices", a.requireAdmin(a.listDevices))
+	mux.HandleFunc("GET /api/enroll", a.requireAdmin(a.getEnroll))
+	mux.HandleFunc("POST /api/enroll/start", a.requireElevated(a.startEnroll))
+	mux.HandleFunc("POST /api/enroll/cancel", a.requireAdmin(a.cancelEnroll))
 
 	// Camera: board gửi frame/state không có cookie nên để mở.
 	mux.HandleFunc("POST /api/camera/frame", a.postCameraFrame)

@@ -47,6 +47,10 @@ type Config struct {
 	SessionTTL   time.Duration
 	ElevationTTL time.Duration // thời gian hiệu lực sau bước mật khẩu master + OTP
 
+	// DEVICE_ID: mạch mặc định cho đăng ký thẻ khi chưa thấy mạch nào gửi MQTT
+	// (khớp CONFIG_SMARTLOCK_DEVICE_ID của firmware).
+	DeviceID string
+
 	MasterPassword string // mật khẩu master cho bước xác thực quản trị trên web
 
 	// Admin đầu tiên, chỉ tạo khi DB chưa có admin nào.
@@ -90,6 +94,8 @@ func loadConfig() Config {
 
 		SessionTTL:   time.Duration(envInt("SESSION_TTL_HOURS", 24*7)) * time.Hour,
 		ElevationTTL: time.Duration(envInt("ELEVATION_TTL_MINUTES", 10)) * time.Minute,
+
+		DeviceID: env("DEVICE_ID", ""),
 
 		MasterPassword: env("MASTER_PASSWORD", ""),
 
