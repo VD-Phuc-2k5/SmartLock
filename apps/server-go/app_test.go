@@ -761,6 +761,7 @@ func TestAccessLogs(t *testing.T) {
 	ev, closeEv := h.openEvents(t)
 	defer closeEv()
 	ev.expect("cards", `{"cards":[`)
+	ev.expect("enroll", `{"state":"scanned"`)
 
 	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "otp", "granted", "card+face+otp", 0))
 	data := ev.expect("access", `{"id":`)
@@ -912,6 +913,7 @@ func TestFaceFlow(t *testing.T) {
 	ev, closeEv := h.openEvents(t)
 	defer closeEv()
 	ev.expect("cards", `{"cards":[`)
+	ev.expect("enroll", `{"state":"scanned","deviceId":"d1","uid":"AA"`) // phiên quét thẻ vẫn còn hạn
 	h.app.handleMQTTMessage("smartlock/device/d1/face/status", `{"phase":"enroll","state":"prompt","uid":"AA","sample":0,"total":3,"message":"Look straight"}`)
 	ev.expect("face", `{"phase":"enroll","state":"prompt","uid":"AA","sample":0,"total":3,"message":"Look straight","deviceId":"d1"}`)
 	h.app.handleMQTTMessage("smartlock/device/d1/face/status", `{"phase":"enroll","state":"done","uid":"AA","sample":3,"total":3,"message":"Face enrolled"}`)

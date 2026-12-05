@@ -44,7 +44,9 @@ class LockController
     void onRemoteFaceEnroll(const String &uid);
     void onRemoteFaceCancel();
     // Face step progress for the web (topic face/status). phase: enroll | verify.
-    void publishFace(const char *phase, const char *state, unsigned sample = 0, const char *message = nullptr);
+    // cardUid: defaults to pendingCardUid.
+    void publishFace(const char *phase, const char *state, unsigned sample = 0, const char *message = nullptr,
+                     const char *cardUid = nullptr);
     // Web/server capture request (topic face/capture), same as '#' in a face step.
     void onFaceCapture();
     void requestNewOtp();

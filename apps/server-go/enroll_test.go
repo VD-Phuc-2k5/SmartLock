@@ -42,3 +42,17 @@ func TestDeviceRegistryFallback(t *testing.T) {
 		t.Fatalf("seen device: %q %v", id, ok)
 	}
 }
+
+func TestDeviceRegistryRetainedOffline(t *testing.T) {
+	r := newDeviceRegistry("")
+	// LWT "offline" broker giữ lại của mạch đã gỡ: không thêm vào danh sách.
+	if _, ok := r.setOnline("old-board", false, time.Now()); ok || len(r.list()) != 0 {
+		t.Fatalf("unknown offline device registered: %v", r.list())
+	}
+	at := time.Unix(100, 0)
+	r.setOnline("lock-a", true, at)
+	d, ok := r.setOnline("lock-a", false, at.Add(time.Hour))
+	if !ok || d.LastSeen == nil || !d.LastSeen.Equal(at) {
+		t.Fatalf("offline changed lastSeen: %+v", d)
+	}
+}

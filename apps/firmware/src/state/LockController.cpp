@@ -82,11 +82,11 @@ void LockController::onRemoteFaceEnroll(const String &uid)
         Serial.println("[FACE] Web enroll ignored: bad card UID");
         return;
     }
-    if (!isIdle() || idleState.busy())
+    if (!isIdle() || idleState.busy() || verifyingForAccess || inputLength > 0)
     {
+        // Don't touch pendingCardUid: it belongs to the person using the lock.
         Serial.println("[FACE] Web enroll ignored: lock is busy");
-        pendingCardUid = uid;
-        publishFace("enroll", "busy");
+        publishFace("enroll", "busy", 0, nullptr, uid.c_str());
         return;
     }
     Serial.printf("[FACE] Web enroll for card %s\n", uid.c_str());
@@ -104,17 +104,19 @@ void LockController::onRemoteFaceCancel()
     }
 }
 
-void LockController::publishFace(const char *phase, const char *state, unsigned sample, const char *message)
+void LockController::publishFace(const char *phase, const char *state, unsigned sample, const char *message,
+                                 const char *cardUid)
 {
     if (!mqtt.isConnected())
     {
         return;
     }
+    const char *src = cardUid != nullptr ? cardUid : pendingCardUid.c_str();
     char uid[32];
     size_t n = 0;
-    for (size_t i = 0; i < pendingCardUid.length() && n + 1 < sizeof(uid); i++)
+    for (size_t i = 0; src[i] != '\0' && n + 1 < sizeof(uid); i++)
     {
-        const char c = pendingCardUid[i];
+        const char c = src[i];
         if (isxdigit(static_cast<unsigned char>(c)) || c == ':')
         {
             uid[n++] = c;
@@ -183,8 +185,7 @@ void LockController::onOtpReceived()
 
         if (current == &otpVerifyState)
         {
-            otpVerifyState.setForAccess(true);
-
+            // Keep forAccess as it was: an admin's enroll OTP must not unlock the door.
             lcd.clear();
             lcd.print("Enter new OTP");
         }

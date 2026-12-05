@@ -42,6 +42,8 @@ constexpr unsigned long DELAY_MS = 3000;
 constexpr unsigned long FAILURE_DELAY_MS = 1500;
 // How long to wait for the server OTP after the card (and face) passed.
 constexpr uint32_t WAIT_MS = 30000;
+// No key pressed on "Enter OTP" for this long: back to idle (logged as denied).
+constexpr uint32_t INPUT_TIMEOUT_MS = 60000;
 } // namespace Otp
 
 namespace Enroll
