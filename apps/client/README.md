@@ -10,12 +10,22 @@ pnpm nx build client
 pnpm nx lint client
 ```
 
-Cần `apps/server-go` đang chạy (đặt `CLIENT_ORIGIN=http://localhost:3000` ở server để cookie đăng nhập và CORS hoạt động).
+Trình duyệt chỉ gọi đường dẫn tương đối `/api/*` và `/webrtc/*` trên chính cổng của web;
+`proxy.ts` chuyển tiếp sang server-go và webrtc-camera. Địa chỉ đọc **lúc chạy**, nên đổi cổng
+hay máy chủ chỉ cần đặt biến môi trường rồi khởi động lại (không build lại), và mở web bằng IP
+LAN hay tên miền nào cũng được (không còn phụ thuộc `localhost`, không cần CORS).
 
-| Biến                     | Mặc định                | Ý nghĩa                               |
-| ------------------------ | ----------------------- | ------------------------------------- |
-| `NEXT_PUBLIC_API_URL`    | `http://localhost:3001` | server-go                             |
-| `NEXT_PUBLIC_WEBRTC_URL` | `http://localhost:8081` | webrtc-camera (luồng camera khóa cửa) |
+```bash
+PORT=8080 API_URL=http://10.0.0.5:3001 WEBRTC_URL=http://10.0.0.5:8081 pnpm nx start client
+```
+
+| Biến                     | Mặc định                | Ý nghĩa                                                 |
+| ------------------------ | ----------------------- | ------------------------------------------------------- |
+| `PORT`                   | `3000`                  | Cổng của web                                            |
+| `API_URL`                | `http://localhost:3001` | server-go (proxy `/api`)                                |
+| `WEBRTC_URL`             | `http://localhost:8081` | webrtc-camera (proxy `/webrtc`)                         |
+| `NEXT_PUBLIC_API_URL`    | (rỗng)                  | Chỉ khi muốn trình duyệt gọi thẳng server-go (cần CORS) |
+| `NEXT_PUBLIC_WEBRTC_URL` | `/webrtc`               | Tương tự cho camera                                     |
 
 ## Trang
 

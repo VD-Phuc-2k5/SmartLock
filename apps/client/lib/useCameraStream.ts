@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { API_URL } from './api';
 
-const WEBRTC_URL = (
-  process.env.NEXT_PUBLIC_WEBRTC_URL ?? API_URL.replace(/:\d+$/, ':8081')
-).replace(/\/$/, '');
+const WEBRTC_URL = (process.env.NEXT_PUBLIC_WEBRTC_URL ?? '/webrtc').replace(
+  /\/$/,
+  '',
+);
 
-/** Luồng camera của khóa qua WebRTC (webrtc-camera.py, cổng 8081). */
+/** Luồng camera của khóa qua WebRTC (webrtc-camera.py, qua proxy /webrtc). */
 export function useCameraStream() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<

@@ -10,9 +10,9 @@ import type {
   User,
 } from './types';
 
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
-).replace(/\/$/, '');
+export const API_URL =
+  // Mặc định rỗng: gọi /api cùng cổng với web, proxy.ts chuyển tiếp sang server-go.
+  (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 
 /** Lỗi từ API: status HTTP + thông báo tiếng Việt cho người dùng. */
 export class ApiError extends Error {
@@ -43,6 +43,9 @@ const ERROR_TEXT: Record<string, string> = {
   'email already in use': 'Email này đã có người dùng khác.',
   'cannot remove the last active admin':
     'Phải còn ít nhất một quản trị viên đang hoạt động.',
+  'card is disabled': 'Thẻ đang bị khóa. Mở khóa thẻ trước rồi gắn lại.',
+  'origin not allowed':
+    'Server từ chối yêu cầu từ địa chỉ web này. Mở web qua đúng địa chỉ hoặc thêm vào CLIENT_ORIGIN.',
   'card has no user': 'Thẻ chưa gắn người dùng nên chưa kích hoạt được.',
   'current password is wrong': 'Mật khẩu hiện tại không đúng.',
   'password must be 8-72 characters': 'Mật khẩu cần từ 8 đến 72 ký tự.',
@@ -73,7 +76,7 @@ async function request<T>(
     throw new ApiError(
       0,
       'network',
-      'Không kết nối được server. Kiểm tra server đang chạy ở ' + API_URL + '.',
+      'Không kết nối được server. Kiểm tra server-go đang chạy (biến API_URL của web).',
     );
   }
   if (res.status === 204 || res.status === 202) {
