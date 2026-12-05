@@ -110,11 +110,16 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
         ctx.lcd.print("Duplicate");
     }
 
+    delay(AppConfig::Otp::FAILURE_DELAY_MS);
     if (AppConfig::Face::REQUIRED && ctx.pendingCardUid.length() > 0)
     {
-        delay(AppConfig::Otp::FAILURE_DELAY_MS);
         ctx.setState(&ctx.faceEnrollState);
+        return;
     }
+    // No face step: ready for the next card.
+    ctx.lcd.clear();
+    ctx.lcd.print("Scan card");
+    waitingSince = millis();
 }
 
 void EnrollState::onOtpReceived(LockController &ctx)

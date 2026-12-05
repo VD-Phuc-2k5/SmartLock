@@ -13,8 +13,10 @@ class OtpVerifyState : public IState
 
     void setForAccess(bool value);
     void onOtpReceived(LockController &ctx) override;
+    void onTick(LockController &ctx) override;
 
   private:
     bool forAccess = false;
     bool waitingForDecision = false;
+    uint32_t lastActivity = 0;
 };

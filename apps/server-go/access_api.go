@@ -191,7 +191,8 @@ func (a *App) mqttFaceStatus(ctx context.Context, deviceID, payload string) erro
 	if err != nil {
 		return err
 	}
-	if m.Phase == "enroll" && (m.State == "done" || m.State == "failed") && m.Sample > 0 {
+	// Chỉ "done" mới chắc số mẫu trên mạch (đăng ký hỏng giữa chừng có thể còn mẫu cũ).
+	if m.Phase == "enroll" && m.State == "done" && m.Sample > 0 {
 		if owner, err = a.db.SetCardFaceSamples(ctx, m.UID, m.Sample); err != nil && err != store.ErrNotFound {
 			return err
 		}
@@ -212,8 +213,9 @@ func (a *App) mqttFaceStatus(ctx context.Context, deviceID, payload string) erro
 // status: "online" (retain) khi kết nối, "offline" là LWT của broker.
 func (a *App) mqttDeviceStatus(deviceID, payload string) {
 	online := strings.TrimSpace(payload) == "online"
-	d := a.devices.setOnline(deviceID, online, time.Now())
-	a.events.Publish(Event{Type: eventDevice, Data: d})
+	if d, ok := a.devices.setOnline(deviceID, online, time.Now()); ok {
+		a.events.Publish(Event{Type: eventDevice, Data: d})
+	}
 }
 
 // ---------- Khuôn mặt từ web ----------

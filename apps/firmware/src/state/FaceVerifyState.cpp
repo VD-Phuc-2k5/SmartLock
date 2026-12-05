@@ -46,7 +46,9 @@ void FaceVerifyState::deny(LockController &ctx, const char *message)
 {
     Serial.printf("[FACE] Access denied: %s\n", message);
     ctx.publishFace("verify", "failed", mismatches, message);
-    ctx.access.record(ctx.pendingCardUid, ctx.offlineAccess ? "offline" : "face", false, message);
+    // After the face matched, the failure is in the OTP step.
+    const char *method = ctx.offlineAccess ? "offline" : (passed ? "otp" : "face");
+    ctx.access.record(ctx.pendingCardUid, method, false, message);
     ctx.face.stopSession();
     ctx.otp.clear();
     ctx.lcd.clear();

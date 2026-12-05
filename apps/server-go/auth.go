@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -138,8 +139,17 @@ func (a *App) setSessionCookie(w http.ResponseWriter, token string, expires time
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   a.cfg.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: a.cfg.CookieSameSite,
 	})
+}
+
+// clientIP: địa chỉ của kết nối (không tin X-Forwarded-For vì client tự đặt được).
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (a *App) tooManyAttempts(w http.ResponseWriter, key string) bool {
@@ -165,7 +175,8 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "email and password are required")
 		return
 	}
-	key := "login:" + email
+	// Theo email + IP: người khác nhập sai từ máy khác không khoá được tài khoản này.
+	key := "login:" + email + "|" + clientIP(r)
 	if a.tooManyAttempts(w, key) {
 		return
 	}
@@ -301,7 +312,7 @@ func (a *App) elevate(w http.ResponseWriter, r *http.Request) {
 	}
 	a.limiter.Reset(key)
 
-	rec, err := a.otp.Issue(elevationOTPKey(info), info.user.Email)
+	rec, err := a.elevOTP.Issue(elevationOTPKey(info), info.user.Email)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to issue OTP")
 		return
@@ -331,7 +342,7 @@ func (a *App) elevateVerify(w http.ResponseWriter, r *http.Request) {
 	if a.tooManyAttempts(w, key) {
 		return
 	}
-	if !a.otp.Verify(elevationOTPKey(info), strings.TrimSpace(req.Code)) {
+	if !a.elevOTP.Verify(elevationOTPKey(info), strings.TrimSpace(req.Code)) {
 		a.limiter.Fail(key)
 		writeError(w, http.StatusUnauthorized, "invalid or expired OTP")
 		return
