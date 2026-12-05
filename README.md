@@ -52,7 +52,15 @@ pnpm nx webrtc server                    # webrtc-camera.py :8081
 pnpm nx run-many -t dev webrtc --parallel  # chạy tất cả cùng lúc
 ```
 
-`server-go` còn có các target: `lint`, `format`, `format-check`.
+`server-go` còn có các target: `lint`, `format`, `format-check`, `test`.
+
+### server-go: PostgreSQL và đăng nhập
+
+- Cần PostgreSQL 13+ (`DATABASE_URL` trong `apps/server-go/.env`, xem `.env.example`). Bảng được tạo tự động khi khởi động.
+- DB còn bảng `users` cũ của `server/` (cột `uid`) thì bảng đó được đổi tên thành `legacy_users`;
+  thẻ có email thành user mới (chưa có mật khẩu) + thẻ active, thẻ không email thành thẻ chờ gán.
+- Admin đầu tiên: đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Gắn thẻ trên web cần thêm `MASTER_PASSWORD` + OTP gửi về email admin.
+- Test cần DB: `TEST_DATABASE_URL=postgres://...?...sslmode=disable pnpm nx test server-go` (mỗi test dùng một schema tạm). Không đặt thì các test DB bị bỏ qua.
 
 ## Firmware
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"strings"
 	"time"
@@ -95,21 +96,23 @@ func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 	return c
 }
 
-// handleMQTTMessage xử lý tin nhắn từ board (giống handleMqttMessage bên Node).
+// handleMQTTMessage xử lý tin nhắn từ board.
 func (a *App) handleMQTTMessage(topic, message string) {
 	deviceID := deviceIDFromTopic(topic)
 	if deviceID == "" {
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 
 	var err error
 	switch {
 	case strings.HasSuffix(topic, "/otp/request"):
 		err = a.mqttOTPRequest(deviceID)
 	case strings.HasSuffix(topic, "/card/enroll"):
-		err = a.mqttCardEnroll(deviceID, message)
+		err = a.mqttCardEnroll(ctx, deviceID, strings.TrimSpace(message))
 	case strings.HasSuffix(topic, "/card/verify"):
-		err = a.mqttCardVerify(deviceID, message)
+		err = a.mqttCardVerify(ctx, deviceID, strings.TrimSpace(message))
 	}
 	if err != nil {
 		log.Printf("[MQTT] handler error: %v", err)
@@ -129,9 +132,13 @@ func (a *App) mqttOTPRequest(deviceID string) error {
 	return nil
 }
 
-// card/enroll: payload là UID; trả "ok" hoặc "duplicate".
-func (a *App) mqttCardEnroll(deviceID, uid string) error {
-	added, err := a.cards.Add(uid)
+// card/enroll: payload là UID. Thẻ mới lưu ở trạng thái pending (chờ admin gắn người dùng)
+// và trả "ok"; thẻ đã có trả "duplicate".
+func (a *App) mqttCardEnroll(ctx context.Context, deviceID, uid string) error {
+	if uid == "" {
+		return nil
+	}
+	added, err := a.db.EnrollCard(ctx, uid, deviceID)
 	if err != nil {
 		return err
 	}
@@ -141,13 +148,16 @@ func (a *App) mqttCardEnroll(deviceID, uid string) error {
 	}
 	a.pub.Publish(topicCardEnrollResult(deviceID), result)
 	log.Printf("[CARD] enroll %s uid=%s -> %s", deviceID, uid, result)
-	return nil // thêm thẻ thành công thì CardStore đã tự phát sự kiện SSE
+	a.publishCards(ctx) // thẻ pending quét lại cũng đổi thời điểm quét
+	return nil
 }
 
-// card/verify: trả "valid"/"invalid"; thẻ hợp lệ có email thì gửi OTP tới email đó.
-func (a *App) mqttCardVerify(deviceID, uid string) error {
-	valid, err := a.cards.Contains(uid)
+// card/verify: "valid" khi thẻ active và gắn với user đang hoạt động; khi đó gửi OTP
+// tới email của user.
+func (a *App) mqttCardVerify(ctx context.Context, deviceID, uid string) error {
+	user, valid, err := a.db.CardAccess(ctx, uid)
 	if err != nil {
+		a.pub.Publish(topicCardVerifyResult(deviceID), "invalid")
 		return err
 	}
 	result := "invalid"
@@ -157,23 +167,16 @@ func (a *App) mqttCardVerify(deviceID, uid string) error {
 	a.pub.Publish(topicCardVerifyResult(deviceID), result)
 	log.Printf("[CARD] verify %s uid=%s -> %s", deviceID, uid, result)
 
-	if !valid {
+	if !valid || user.Email == "" {
 		return nil
 	}
-	card, err := a.cards.Find(uid)
-	if err != nil {
-		return err
-	}
-	if card == nil || card.Email == "" {
-		return nil
-	}
-	rec, err := a.otp.Issue(deviceID, card.Email)
+	rec, err := a.otp.Issue(deviceID, user.Email)
 	if err != nil {
 		return err
 	}
 	if err := a.notify(rec); err != nil {
 		return err
 	}
-	log.Printf("[OTP] access OTP sent to %s for device=%s", card.Email, deviceID)
+	log.Printf("[OTP] access OTP sent to %s for device=%s", user.Email, deviceID)
 	return nil
 }

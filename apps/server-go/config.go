@@ -3,8 +3,11 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"time"
 )
 
 // Config gom toàn bộ cấu hình, đọc từ biến môi trường (giống apps/server/src/config.ts).
@@ -36,7 +39,20 @@ type Config struct {
 	EmailTo      string // nơi nhận OTP khi board gửi otp/request (= SMTP_USER)
 	EmailSubject string
 
-	CardFile string
+	DatabaseURL string
+
+	ClientOrigin string // origin của web Next.js, được phép gửi cookie (CORS)
+	CookieSecure bool   // true khi chạy sau HTTPS
+
+	SessionTTL   time.Duration
+	ElevationTTL time.Duration // thời gian hiệu lực sau bước mật khẩu master + OTP
+
+	MasterPassword string // mật khẩu master cho bước xác thực quản trị trên web
+
+	// Admin đầu tiên, chỉ tạo khi DB chưa có admin nào.
+	AdminName     string
+	AdminEmail    string
+	AdminPassword string
 }
 
 func loadConfig() Config {
@@ -67,8 +83,35 @@ func loadConfig() Config {
 		EmailTo:      env("SMTP_USER", ""),
 		EmailSubject: env("EMAIL_SUBJECT", "Your Smart Lock OTP"),
 
-		CardFile: env("CARD_FILE", "./data/cards.json"),
+		DatabaseURL: databaseURL(),
+
+		ClientOrigin: env("CLIENT_ORIGIN", "http://localhost:3000"),
+		CookieSecure: env("COOKIE_SECURE", "false") == "true",
+
+		SessionTTL:   time.Duration(envInt("SESSION_TTL_HOURS", 24*7)) * time.Hour,
+		ElevationTTL: time.Duration(envInt("ELEVATION_TTL_MINUTES", 10)) * time.Minute,
+
+		MasterPassword: env("MASTER_PASSWORD", ""),
+
+		AdminName:     env("ADMIN_NAME", "Quản trị viên"),
+		AdminEmail:    env("ADMIN_EMAIL", ""),
+		AdminPassword: env("ADMIN_PASSWORD", ""),
 	}
+}
+
+// databaseURL: DATABASE_URL, hoặc ghép từ POSTGRES_* (giống server/).
+func databaseURL() string {
+	if v := env("DATABASE_URL", ""); v != "" {
+		return v
+	}
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(env("POSTGRES_USER", "smartlock"), env("POSTGRES_PASSWORD", "smartlock")),
+		Host:     net.JoinHostPort(env("POSTGRES_HOST", "localhost"), env("POSTGRES_PORT", "5432")),
+		Path:     "/" + env("POSTGRES_DB", "smartlock"),
+		RawQuery: "sslmode=" + env("POSTGRES_SSLMODE", "disable"),
+	}
+	return u.String()
 }
 
 // randomClientID giống mqtt.js ("mqttjs_" + hex ngẫu nhiên): mỗi tiến trình một ID,
