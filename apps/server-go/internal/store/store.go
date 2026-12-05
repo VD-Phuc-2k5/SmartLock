@@ -25,6 +25,7 @@ var (
 	ErrEmailTaken     = errors.New("email already in use")
 	ErrLastAdmin      = errors.New("cannot remove the last active admin")
 	ErrCardUnassigned = errors.New("card has no user")
+	ErrCardDisabled   = errors.New("card is disabled")
 )
 
 // migrationLockID: khoá advisory để hai server khởi động cùng lúc không migrate chồng nhau.
