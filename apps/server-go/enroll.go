@@ -29,34 +29,58 @@ type enrollStatus struct {
 	ExpiresAt int64  `json:"expiresAt"` // ms, Unix epoch
 }
 
-// enrollTracker nhớ phiên đăng ký gần nhất (để web mở lại trang vẫn thấy trạng thái).
+// enrollTracker nhớ phiên đăng ký của từng mạch (để web mở lại trang vẫn thấy trạng thái).
 type enrollTracker struct {
-	mu   sync.Mutex
-	now  func() time.Time
-	last *enrollStatus
+	mu       sync.Mutex
+	now      func() time.Time
+	byDevice map[string]*trackedEnroll
+}
+
+type trackedEnroll struct {
+	status  enrollStatus
+	updated time.Time
+}
+
+func newEnrollTracker(now func() time.Time) *enrollTracker {
+	return &enrollTracker{now: now, byDevice: map[string]*trackedEnroll{}}
 }
 
 func (t *enrollTracker) set(s enrollStatus) enrollStatus {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if s.ExpiresAt == 0 && t.last != nil && t.last.DeviceID == s.DeviceID {
-		s.ExpiresAt = t.last.ExpiresAt
-		if s.StartedBy == "" {
-			s.StartedBy = t.last.StartedBy
-		}
+	now := t.now()
+	prev := t.byDevice[s.DeviceID]
+	active := prev != nil && prev.status.ExpiresAt > now.UnixMilli()
+	if active && s.StartedBy == "" {
+		s.StartedBy = prev.status.StartedBy
 	}
-	t.last = &s
+	switch s.State {
+	case enrollReady, enrollScanned:
+		// Mạch đếm lại 60 giây mỗi khi sẵn sàng hoặc vừa quét xong một thẻ.
+		s.ExpiresAt = now.Add(enrollWindow).UnixMilli()
+	case enrollStarted:
+		// startEnroll đặt sẵn ExpiresAt
+	default:
+		s.ExpiresAt = 0 // cancelled / timeout / busy: phiên kết thúc
+	}
+	t.byDevice[s.DeviceID] = &trackedEnroll{status: s, updated: now}
 	return s
 }
 
-// snapshot: phiên còn hạn (nil nếu không có).
+// snapshot: phiên còn hạn được cập nhật gần nhất (nil nếu không có).
 func (t *enrollTracker) snapshot() *enrollStatus {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.last == nil || t.now().UnixMilli() > t.last.ExpiresAt {
+	var best *trackedEnroll
+	for _, e := range t.byDevice {
+		if e.status.ExpiresAt > t.now().UnixMilli() && (best == nil || e.updated.After(best.updated)) {
+			best = e
+		}
+	}
+	if best == nil {
 		return nil
 	}
-	s := *t.last
+	s := best.status
 	return &s
 }
 
@@ -65,20 +89,16 @@ func (a *App) setEnroll(s enrollStatus) {
 	a.events.Publish(Event{Type: eventEnroll, Data: s, AdminOnly: true})
 }
 
-// deviceRegistry: các mạch đã từng gửi MQTT (và DEVICE_ID trong cấu hình).
+// deviceRegistry: các mạch đã gửi MQTT. DEVICE_ID trong cấu hình chỉ dùng khi
+// chưa thấy mạch nào (ID cấu hình sai không được làm thành "hai mạch").
 type deviceRegistry struct {
 	mu       sync.Mutex
+	fallback string
 	lastSeen map[string]time.Time
 }
 
-func newDeviceRegistry(ids ...string) *deviceRegistry {
-	r := &deviceRegistry{lastSeen: map[string]time.Time{}}
-	for _, id := range ids {
-		if id != "" {
-			r.lastSeen[id] = time.Time{}
-		}
-	}
-	return r
+func newDeviceRegistry(fallback string) *deviceRegistry {
+	return &deviceRegistry{fallback: fallback, lastSeen: map[string]time.Time{}}
 }
 
 func (r *deviceRegistry) seen(id string, at time.Time) {
@@ -95,14 +115,13 @@ type deviceInfo struct {
 func (r *deviceRegistry) list() []deviceInfo {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if len(r.lastSeen) == 0 && r.fallback != "" {
+		return []deviceInfo{{ID: r.fallback}}
+	}
 	out := make([]deviceInfo, 0, len(r.lastSeen))
 	for id, t := range r.lastSeen {
-		d := deviceInfo{ID: id}
-		if !t.IsZero() {
-			t := t
-			d.LastSeen = &t
-		}
-		out = append(out, d)
+		t := t
+		out = append(out, deviceInfo{ID: id, LastSeen: &t})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -108,14 +109,19 @@ func (a *App) eventsStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
-	user := authFrom(r).user
+	info := authFrom(r)
+	user := info.user
+
+	// Đăng ký và lấy snapshot trong publishMu: mọi snapshot "cards" xếp sau trong hàng
+	// đợi đều mới hơn snapshot đầu, nên web không bị danh sách cũ ghi đè.
+	a.publishMu.Lock()
 	sub, unsubscribe := a.events.subscribe(user)
 	defer unsubscribe()
-
 	var initial []Event
 	if user.Role == store.RoleAdmin {
 		cards, err := a.db.ListCards(r.Context(), "")
 		if err != nil {
+			a.publishMu.Unlock()
 			storeError(w, err, "cards")
 			return
 		}
@@ -124,6 +130,7 @@ func (a *App) eventsStream(w http.ResponseWriter, r *http.Request) {
 			initial = append(initial, Event{Type: eventEnroll, Data: st})
 		}
 	}
+	a.publishMu.Unlock()
 
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -167,10 +174,20 @@ func (a *App) eventsStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-ticker.C:
+			// Phiên bị đăng xuất, khoá hoặc đổi quyền: đóng stream (web sẽ đăng nhập lại).
+			if !a.sessionStillValid(r.Context(), info) {
+				return
+			}
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
 			flusher.Flush()
 		}
 	}
+}
+
+// sessionStillValid: phiên còn hạn, user còn hoạt động và chưa đổi quyền.
+func (a *App) sessionStillValid(ctx context.Context, info *authInfo) bool {
+	_, u, err := a.db.SessionUser(ctx, info.tokenHash)
+	return err == nil && u.Active && u.Role == info.user.Role
 }
