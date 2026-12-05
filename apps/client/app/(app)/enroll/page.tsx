@@ -94,7 +94,9 @@ export default function EnrollPage() {
     ),
   );
   useEvent<{ card: Card; added: boolean }>('card.scanned', ({ card }) => {
-    if (!session) return;
+    // Chỉ nhận thẻ quét ở đúng khóa cửa của phiên này.
+    if (!session || (card.deviceId && card.deviceId !== session.deviceId))
+      return;
     setSession(null);
     setScanned(card);
     setAssigned(null);

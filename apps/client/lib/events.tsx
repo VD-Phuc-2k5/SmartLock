@@ -25,34 +25,63 @@ const EVENT_TYPES = [
 /** Một kết nối SSE dùng chung cho cả app (chỉ mở khi đã đăng nhập). */
 export function EventsProvider({
   enabled,
+  onClosed,
   children,
 }: {
   enabled: boolean;
+  /** stream bị đóng hẳn (401, 502...): kiểm tra lại phiên đăng nhập */
+  onClosed?: () => void;
   children: React.ReactNode;
 }) {
+  const onClosedRef = useRef(onClosed);
+  useEffect(() => {
+    onClosedRef.current = onClosed;
+  });
   const listeners = useRef(new Map<string, Set<Listener>>());
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
-    const source = new EventSource(API_URL + '/api/events', {
-      withCredentials: true,
-    });
-    source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false); // EventSource tự kết nối lại
-    for (const type of EVENT_TYPES) {
-      source.addEventListener(type, (e) => {
-        let data: unknown;
-        try {
-          data = JSON.parse((e as MessageEvent<string>).data);
-        } catch {
-          return;
-        }
-        listeners.current.get(type)?.forEach((fn) => fn(data));
+    let source: EventSource | null = null;
+    let retry: number | undefined;
+    let delay = 2000;
+
+    const connect = () => {
+      source = new EventSource(API_URL + '/api/events', {
+        withCredentials: true,
       });
-    }
+      source.onopen = () => {
+        delay = 2000;
+        setConnected(true);
+      };
+      source.onerror = () => {
+        setConnected(false);
+        // Lỗi mạng: EventSource tự nối lại. Server trả lỗi HTTP thì nó đóng hẳn:
+        // kiểm tra phiên rồi tự mở lại, chờ lâu dần (tối đa 30 giây).
+        if (source?.readyState === EventSource.CLOSED) {
+          source.close();
+          onClosedRef.current?.();
+          retry = window.setTimeout(connect, delay);
+          delay = Math.min(delay * 2, 30000);
+        }
+      };
+      for (const type of EVENT_TYPES) {
+        source.addEventListener(type, (e) => {
+          let data: unknown;
+          try {
+            data = JSON.parse((e as MessageEvent<string>).data);
+          } catch {
+            return;
+          }
+          listeners.current.get(type)?.forEach((fn) => fn(data));
+        });
+      }
+    };
+    connect();
+
     return () => {
-      source.close();
+      window.clearTimeout(retry);
+      source?.close();
       setConnected(false);
     };
   }, [enabled]);

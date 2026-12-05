@@ -445,6 +445,7 @@ function UserForm({
   onSaved: () => void;
 }) {
   const toast = useToast();
+  const { me, refresh } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -489,6 +490,10 @@ function UserForm({
       } else {
         await api.setUserPassword(editing.user.id, password);
         toast('Đã đặt mật khẩu cho ' + editing.user.fullName);
+      }
+      // Sửa chính mình (tên, vai trò): cập nhật thanh bên và quyền ngay.
+      if (editing.mode !== 'create' && editing.user.id === me?.user.id) {
+        await refresh();
       }
       onSaved();
       onClose();

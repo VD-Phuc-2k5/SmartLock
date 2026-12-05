@@ -49,7 +49,14 @@ export function OtpInput({
             'h-12 w-11 px-0 text-center text-lg font-semibold tabular-nums',
           )}
           onChange={(e) => {
-            const typed = e.target.value.replace(/\D/g, '');
+            let typed = e.target.value.replace(/\D/g, '');
+            // Gõ đè lên ô đã có số (ô đầu nhận được 6 ký tự): lấy số mới gõ,
+            // không coi là dán cả mã.
+            const old = d.trim();
+            if (old && typed.length === 2 && typed.includes(old)) {
+              const k = typed.indexOf(old);
+              typed = typed.slice(0, k) + typed.slice(k + 1);
+            }
             if (typed.length > 1) {
               // dán hoặc tự điền cả mã
               const clean = set(typed);

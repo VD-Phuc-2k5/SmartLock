@@ -469,8 +469,13 @@ export function useCountdown(until: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!until) return;
+    // Cập nhật ngay khi bắt đầu đếm, không đợi nhịp đầu tiên.
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
     const t = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(t);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(t);
+    };
   }, [until]);
   return until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
 }

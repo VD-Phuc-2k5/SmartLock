@@ -76,6 +76,7 @@ const REASON_TEXT: Record<string, string> = {
   'No network': 'Mất mạng và thẻ chưa từng dùng',
   'OTP unavailable': 'Không nhận được OTP',
   'OTP expired': 'OTP hết hạn',
+  'OTP timeout': 'Không nhập OTP kịp',
   'OTP max attempts': 'Nhập sai OTP quá số lần',
   'Face mismatch': 'Khuôn mặt không khớp',
   'Face timeout': 'Hết giờ nhận diện khuôn mặt',

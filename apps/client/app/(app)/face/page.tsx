@@ -183,6 +183,8 @@ function AdminFace() {
     if (!running) return;
     const t = window.setTimeout(() => {
       setRunning(false);
+      // Bảo mạch thoát chế độ đăng ký, tránh lần sau bị báo bận.
+      void api.cancelFace().catch(() => undefined);
       setResult({
         ok: false,
         samples: 0,
@@ -197,10 +199,12 @@ function AdminFace() {
     setStarting(true);
     setResult(null);
     setStatus(null);
+    // Bật trước khi gọi API: sự kiện "face" có thể tới trước phản hồi 202.
+    setRunning(true);
     try {
       await api.startFaceEnroll(uid);
-      setRunning(true);
     } catch (err) {
+      setRunning(false);
       if (err instanceof ApiError && err.status === 403) await refresh();
       toast(errorText(err), 'error');
     } finally {

@@ -1,6 +1,13 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Download, X } from 'lucide-react';
 import { AccessList } from '@/components/AccessList';
@@ -17,6 +24,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui';
+import { useToast } from '@/components/ui/toast';
 import { api, errorText, type AccessQuery } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEvent } from '@/lib/events';
@@ -26,7 +34,7 @@ import {
   reasonText,
   TIME_ZONE,
 } from '@/lib/format';
-import type { AccessLog, User } from '@/lib/types';
+import type { AccessLog, AccessLogPage, User } from '@/lib/types';
 
 const PAGE = 50;
 const BOM = String.fromCharCode(0xfeff); // để Excel đọc đúng tiếng Việt
@@ -114,22 +122,27 @@ function useAccessLogs(admin: boolean, f: Filters) {
     [admin, f],
   );
   const fetchPage = useCallback(
-    (before?: number) =>
+    (before?: number, limit = PAGE) =>
       admin
-        ? api.accessLogs({ ...q, before })
-        : api.myAccessLogs({ ...q, before }),
+        ? api.accessLogs({ ...q, before, limit })
+        : api.myAccessLogs({ ...q, before, limit }),
     [admin, q],
   );
 
+  // Mỗi lần đổi bộ lọc tăng seq; kết quả của lần tải cũ về muộn thì bỏ.
+  const seq = useRef(0);
   const reload = useCallback(async () => {
+    const id = ++seq.current;
     setLogs(null);
+    setNext(null);
     setError(null);
     try {
       const page = await fetchPage();
+      if (id !== seq.current) return;
       setLogs(page.logs);
       setNext(page.nextBefore);
     } catch (err) {
-      setError(err);
+      if (id === seq.current) setError(err);
     }
   }, [fetchPage]);
 
@@ -139,13 +152,15 @@ function useAccessLogs(admin: boolean, f: Filters) {
 
   async function loadMore() {
     if (!next) return;
+    const id = seq.current;
     setLoadingMore(true);
     try {
       const page = await fetchPage(next);
+      if (id !== seq.current) return;
       setLogs((l) => [...(l ?? []), ...page.logs]);
       setNext(page.nextBefore);
     } catch (err) {
-      setError(err);
+      if (id === seq.current) setError(err);
     } finally {
       setLoadingMore(false);
     }
@@ -158,7 +173,26 @@ function useAccessLogs(admin: boolean, f: Filters) {
     setFresh((s) => new Set(s).add(log.id));
   });
 
-  return { logs, next, error, reload, loadMore, loadingMore, fresh };
+  return { logs, next, error, reload, loadMore, loadingMore, fresh, fetchPage };
+}
+
+// Ô bắt đầu bằng = + - @ bị Excel hiểu là công thức: thêm ' ở đầu.
+function csvSafe(c: string): string {
+  return /^[=+\-@\t\r]/.test(c) ? "'" + c : c;
+}
+
+/** Tải hết các trang khớp bộ lọc (không chỉ phần đang hiện). */
+async function fetchAll(
+  fetchPage: (before?: number, limit?: number) => Promise<AccessLogPage>,
+): Promise<AccessLog[]> {
+  const all: AccessLog[] = [];
+  let before: number | undefined;
+  do {
+    const page = await fetchPage(before, 200);
+    all.push(...page.logs);
+    before = page.nextBefore ?? undefined;
+  } while (before && all.length < 50000);
+  return all;
 }
 
 function toCsv(logs: AccessLog[]): string {
@@ -189,7 +223,9 @@ function toCsv(logs: AccessLog[]): string {
   return (
     BOM +
     rows
-      .map((r) => r.map((c) => '"' + c.replace(/"/g, '""') + '"').join(','))
+      .map((r) =>
+        r.map((c) => '"' + csvSafe(c).replace(/"/g, '""') + '"').join(','),
+      )
       .join('\r\n')
   );
 }
@@ -334,13 +370,28 @@ function FilterBar({
 function AdminHistory() {
   const [f, set, clear] = useFilters();
   const [users, setUsers] = useState<User[]>([]);
-  const { logs, next, error, reload, loadMore, loadingMore, fresh } =
+  const { logs, next, error, reload, loadMore, loadingMore, fresh, fetchPage } =
     useAccessLogs(true, f);
   const filtered = KEYS.some((k) => f[k]);
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     api.users().then(setUsers, () => undefined);
   }, []);
+
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const all = await fetchAll(fetchPage);
+      download(all);
+      toast('Đã tải ' + all.length + ' lượt ra vào');
+    } catch (err) {
+      toast(errorText(err), 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <>
@@ -351,7 +402,8 @@ function AdminHistory() {
           <Button
             icon={<Download className="size-4" aria-hidden />}
             disabled={!logs?.length}
-            onClick={() => logs && download(logs)}
+            loading={exporting}
+            onClick={() => void exportCsv()}
           >
             Tải CSV
           </Button>
