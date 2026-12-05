@@ -126,6 +126,15 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/enroll/start", a.requireElevated(a.startEnroll))
 	mux.HandleFunc("POST /api/enroll/cancel", a.requireAdmin(a.cancelEnroll))
 
+	// Lịch sử ra vào và tổng quan.
+	mux.HandleFunc("GET /api/access-logs", a.requireAdmin(a.listAccessLogs))
+	mux.HandleFunc("GET /api/me/access-logs", a.requireAuth(a.listMyAccessLogs))
+	mux.HandleFunc("GET /api/stats/overview", a.requireAuth(a.statsOverview))
+
+	// Khuôn mặt (dữ liệu khuôn mặt nằm trên mạch, server chỉ ra lệnh và chuyển tiếp tiến trình).
+	mux.HandleFunc("POST /api/face/enroll", a.requireElevated(a.startFaceEnroll))
+	mux.HandleFunc("POST /api/face/cancel", a.requireAdmin(a.cancelFace))
+
 	// Camera: board gửi frame/state không có cookie nên để mở.
 	mux.HandleFunc("POST /api/camera/frame", a.postCameraFrame)
 	mux.HandleFunc("GET /api/camera/state", a.getCameraState)

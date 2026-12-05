@@ -96,6 +96,7 @@ void IdleState::checkOffline(LockController &ctx)
     if (!ctx.cards.contains(uid))
     {
         Serial.printf("[RFID] No network, card %s not in offline list\n", uid.c_str());
+        ctx.access.record(uid, "offline", false, "No network");
         ctx.showDenied("No network");
         return;
     }
@@ -104,6 +105,7 @@ void IdleState::checkOffline(LockController &ctx)
     if (!AppConfig::Face::REQUIRED)
     {
         Serial.println("[RFID] No network: offline access needs face verification (disabled)");
+        ctx.access.record(uid, "offline", false, "No network");
         ctx.showDenied("No network");
         return;
     }
@@ -130,6 +132,7 @@ void IdleState::onTick(LockController &ctx)
     if (ctx.verifyingForAccess && now - otpWaitSince >= AppConfig::Otp::WAIT_MS)
     {
         Serial.println("[OTP] No access OTP from the server");
+        ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP unavailable");
         ctx.showDenied("OTP unavailable");
     }
 }
@@ -175,6 +178,7 @@ void IdleState::onVerifyResult(LockController &ctx, bool valid)
     }
 
     ctx.verifyingForAccess = false;
+    ctx.access.record(ctx.pendingCardUid, "card", false, "No info");
     ctx.lcd.print("No info");
     ctx.indicator.accessDenied();
 

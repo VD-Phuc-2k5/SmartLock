@@ -27,8 +27,9 @@ type User struct {
 }
 
 func userCols(p string) string {
+	faces := "COALESCE((SELECT MAX(fc.face_samples) FROM cards fc WHERE fc.user_id = " + p + "id), 0)"
 	return p + "id::text, " + p + "full_name, " + p + "email, " + p + "phone, " + p + "role, " + p + "active, " +
-		p + "face_enrolled, " + p + "face_samples, " + p + "password_hash <> '', " + p + "created_at, " + p + "updated_at"
+		faces + " > 0, " + faces + ", " + p + "password_hash <> '', " + p + "created_at, " + p + "updated_at"
 }
 
 func userTargets(u *User) []any {

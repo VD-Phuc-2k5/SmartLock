@@ -39,11 +39,16 @@ void FaceVerifyState::prompt(LockController &ctx, const char *line1)
     ctx.lcd.clear();
     ctx.lcd.print(line);
     ctx.lcd.print("#:capture *:quit");
+    ctx.publishFace("verify", "prompt", mismatches, line1);
 }
 
 void FaceVerifyState::deny(LockController &ctx, const char *message)
 {
     Serial.printf("[FACE] Access denied: %s\n", message);
+    ctx.publishFace("verify", "failed", mismatches, message);
+    // After the face matched, the failure is in the OTP step.
+    const char *method = ctx.offlineAccess ? "offline" : (passed ? "otp" : "face");
+    ctx.access.record(ctx.pendingCardUid, method, false, message);
     ctx.face.stopSession();
     ctx.otp.clear();
     ctx.lcd.clear();
@@ -100,6 +105,7 @@ void FaceVerifyState::onTick(LockController &ctx)
     {
         ctx.lcd.clear();
         ctx.lcd.print("Checking face...");
+        ctx.publishFace("verify", "capturing", mismatches);
     }
     else if (poll.hintChanged)
     {
@@ -116,11 +122,13 @@ void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result 
     case Status::Match:
         passed = true;
         ctx.face.stopSession();
+        ctx.publishFace("verify", "matched", mismatches, "Face OK");
 
         if (ctx.offlineAccess)
         {
             // No server: card (offline list) + face is enough.
             Serial.println("[FACE] Face OK, offline access granted");
+            ctx.access.record(ctx.pendingCardUid, "offline", true, "card+face");
             ctx.offlineAccess = false;
             ctx.lcd.clear();
             ctx.lcd.print("Access granted");
@@ -152,6 +160,7 @@ void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result 
             deny(ctx, "Face mismatch");
             return;
         }
+        ctx.publishFace("verify", "mismatch", mismatches, "Not matched");
         prompt(ctx, "Not matched");
         return;
 

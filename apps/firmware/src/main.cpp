@@ -561,6 +561,14 @@ void setup()
 
     Serial.println("[SETUP] Card enroll start/cancel subscription OK");
 
+    mqtt.subscribe(AppConfig::Topics::FACE_ENROLL_START, [](const char *payload, unsigned int length) {
+        controller.onRemoteFaceEnroll(String(payload).substring(0, length));
+    });
+
+    mqtt.subscribe(AppConfig::Topics::FACE_CANCEL, [](const char *, unsigned int) { controller.onRemoteFaceCancel(); });
+
+    Serial.println("[SETUP] Face enroll start/cancel subscription OK");
+
     // --------------------------------------------------------
     // 8b. MQTT over Wi-Fi (connects once Wi-Fi is up)
     // --------------------------------------------------------

@@ -94,34 +94,77 @@ func (a *App) setEnroll(s enrollStatus) {
 type deviceRegistry struct {
 	mu       sync.Mutex
 	fallback string
-	lastSeen map[string]time.Time
+	devices  map[string]*deviceState
+}
+
+type deviceState struct {
+	lastSeen time.Time
+	online   *bool // nil = chưa nhận topic status
+}
+
+type deviceInfo struct {
+	ID       string     `json:"id"`
+	Online   *bool      `json:"online"` // null = chưa rõ (firmware cũ hoặc chưa kết nối)
+	LastSeen *time.Time `json:"lastSeen"`
 }
 
 func newDeviceRegistry(fallback string) *deviceRegistry {
-	return &deviceRegistry{fallback: fallback, lastSeen: map[string]time.Time{}}
+	return &deviceRegistry{fallback: fallback, devices: map[string]*deviceState{}}
+}
+
+func (r *deviceRegistry) get(id string) *deviceState {
+	d, ok := r.devices[id]
+	if !ok {
+		d = &deviceState{}
+		r.devices[id] = d
+	}
+	return d
 }
 
 func (r *deviceRegistry) seen(id string, at time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastSeen[id] = at
+	r.get(id).lastSeen = at
 }
 
-type deviceInfo struct {
-	ID       string     `json:"id"`
-	LastSeen *time.Time `json:"lastSeen"`
+// setOnline ghi trạng thái từ topic status. "offline" (last will, broker giữ lại) của
+// mạch server chưa từng thấy thì bỏ qua: mạch đã gỡ/đổi tên không quay lại danh sách
+// sau mỗi lần khởi động server. lastSeen chỉ đổi khi mạch thực sự online.
+func (r *deviceRegistry) setOnline(id string, online bool, at time.Time) (deviceInfo, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d, known := r.devices[id]
+	if !known && !online {
+		return deviceInfo{}, false
+	}
+	if !known {
+		d = r.get(id)
+	}
+	d.online = &online
+	if online {
+		d.lastSeen = at
+	}
+	return d.info(id), true
+}
+
+func (d *deviceState) info(id string) deviceInfo {
+	out := deviceInfo{ID: id, Online: d.online}
+	if !d.lastSeen.IsZero() {
+		t := d.lastSeen
+		out.LastSeen = &t
+	}
+	return out
 }
 
 func (r *deviceRegistry) list() []deviceInfo {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.lastSeen) == 0 && r.fallback != "" {
+	if len(r.devices) == 0 && r.fallback != "" {
 		return []deviceInfo{{ID: r.fallback}}
 	}
-	out := make([]deviceInfo, 0, len(r.lastSeen))
-	for id, t := range r.lastSeen {
-		t := t
-		out = append(out, deviceInfo{ID: id, LastSeen: &t})
+	out := make([]deviceInfo, 0, len(r.devices))
+	for id, d := range r.devices {
+		out = append(out, d.info(id))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -155,7 +198,12 @@ func (a *App) enrollDevice(w http.ResponseWriter, r *http.Request) (string, bool
 	if !decodeJSON(w, r, &req) {
 		return "", false
 	}
-	id, ok := a.devices.resolve(strings.TrimSpace(req.DeviceID))
+	return a.resolveDevice(w, req.DeviceID)
+}
+
+// resolveDevice: deviceId được chỉ định, hoặc mạch duy nhất đang biết; sai thì trả 400.
+func (a *App) resolveDevice(w http.ResponseWriter, deviceID string) (string, bool) {
+	id, ok := a.devices.resolve(strings.TrimSpace(deviceID))
 	if !ok {
 		writeError(w, http.StatusBadRequest, "deviceId is required")
 		return "", false

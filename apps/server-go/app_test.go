@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -741,6 +742,204 @@ func TestEventHubSlowClient(t *testing.T) {
 		t.Fatalf("received %d", n)
 	}
 	unsubscribe() // gọi sau khi đã bị ngắt: không panic
+}
+
+func accessMsg(uid, method, result, reason string, ageMs int64) string {
+	b, _ := json.Marshal(map[string]any{"uid": uid, "method": method, "result": result, "reason": reason, "ageMs": ageMs})
+	return string(b)
+}
+
+func TestAccessLogs(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	h.elevate(t)
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "AA")
+	_, body := h.api(t, "POST", "/api/users", `{"fullName":"An","email":"an@example.test","password":"`+userPassword+`"}`)
+	an := decode[userResponse](t, body).User
+	h.api(t, "POST", "/api/cards/AA/assign", `{"userId":"`+an.ID+`"}`)
+
+	ev, closeEv := h.openEvents(t)
+	defer closeEv()
+	ev.expect("cards", `{"cards":[`)
+	ev.expect("enroll", `{"state":"scanned"`)
+
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "otp", "granted", "card+face+otp", 0))
+	data := ev.expect("access", `{"id":`)
+	if !strings.Contains(data, `"cardUid":"AA","method":"otp","result":"granted"`) || !strings.Contains(data, `"email":"an@example.test"`) {
+		t.Fatalf("access event %s", data)
+	}
+	// Thẻ lạ bị từ chối; log gửi lại sau 2 giờ mất mạng.
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("ZZ", "card", "denied", "No info", 0))
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "offline", "granted", "card+face", 2*3600*1000))
+	// Payload sai: bỏ qua.
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", "not json")
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "magic", "granted", "", 0))
+	ev.expect("access", `{"id":`)
+	ev.expect("access", `{"id":`)
+
+	st, body := h.api(t, "GET", "/api/access-logs", "")
+	expectStatus(t, st, body, 200)
+	logs := decode[accessLogsResponse](t, body)
+	if len(logs.Logs) != 3 || logs.NextBefore != nil {
+		t.Fatalf("logs %+v", logs)
+	}
+	if l := logs.Logs[0]; l.CardUID != "AA" || l.Method != "offline" || time.Since(l.CreatedAt) < 119*time.Minute {
+		t.Fatalf("offline log %+v", l)
+	}
+	if l := logs.Logs[1]; l.CardUID != "ZZ" || l.User != nil || l.Result != "denied" {
+		t.Fatalf("denied log %+v", l)
+	}
+
+	// Lọc và phân trang.
+	_, body = h.api(t, "GET", "/api/access-logs?result=denied", "")
+	if n := len(decode[accessLogsResponse](t, body).Logs); n != 1 {
+		t.Fatalf("denied filter %d", n)
+	}
+	_, body = h.api(t, "GET", "/api/access-logs?userId="+an.ID+"&limit=1", "")
+	page := decode[accessLogsResponse](t, body)
+	if len(page.Logs) != 1 || page.NextBefore == nil {
+		t.Fatalf("page %+v", page)
+	}
+	_, body = h.api(t, "GET", "/api/access-logs?userId="+an.ID+"&limit=1&before="+strconv.FormatInt(*page.NextBefore, 10), "")
+	if p2 := decode[accessLogsResponse](t, body); len(p2.Logs) != 1 || p2.Logs[0].ID >= page.Logs[0].ID {
+		t.Fatalf("page 2 %+v", p2)
+	}
+	from := url.QueryEscape(time.Now().Add(-time.Hour).Format(time.RFC3339))
+	_, body = h.api(t, "GET", "/api/access-logs?from="+from, "")
+	if n := len(decode[accessLogsResponse](t, body).Logs); n != 2 {
+		t.Fatalf("from filter %d", n)
+	}
+	for _, q := range []string{"method=x", "result=x", "from=yesterday", "limit=0", "limit=500", "before=-1"} {
+		st, body = h.api(t, "GET", "/api/access-logs?"+q, "")
+		expectStatus(t, st, body, 400)
+	}
+
+	// User chỉ thấy lượt của mình, không vào được API admin.
+	h.logout()
+	h.login(t, "an@example.test", userPassword)
+	st, body = h.api(t, "GET", "/api/access-logs", "")
+	expectStatus(t, st, body, 403)
+	_, body = h.api(t, "GET", "/api/me/access-logs?userId=someone-else", "")
+	if mine := decode[accessLogsResponse](t, body).Logs; len(mine) != 2 || mine[0].User.ID != an.ID || mine[1].User.ID != an.ID {
+		t.Fatalf("my logs %+v", mine)
+	}
+}
+
+func TestStatsOverview(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	h.elevate(t)
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "AA")
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "PENDING")
+	_, body := h.api(t, "POST", "/api/users", `{"fullName":"An","email":"an@example.test","password":"`+userPassword+`"}`)
+	an := decode[userResponse](t, body).User
+	h.api(t, "POST", "/api/cards/AA/assign", `{"userId":"`+an.ID+`"}`)
+
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "otp", "granted", "", 0))
+	h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("AA", "otp", "granted", "", 26*3600*1000))
+	for range 3 {
+		h.app.handleMQTTMessage("smartlock/device/d1/access/log", accessMsg("BAD", "card", "denied", "No info", 0))
+	}
+	h.app.handleMQTTMessage("smartlock/device/d1/status", "online")
+
+	st, body := h.api(t, "GET", "/api/stats/overview", "")
+	expectStatus(t, st, body, 200)
+	var o struct {
+		store.Overview
+		TimeZone string       `json:"timeZone"`
+		Devices  []deviceInfo `json:"devices"`
+	}
+	if err := json.Unmarshal([]byte(body), &o); err != nil {
+		t.Fatal(err)
+	}
+	if o.Today.Granted < 1 || o.Today.Denied != 3 || len(o.Week) != 7 || o.ByMethod["card"] != 3 || o.ByMethod["otp"] != 2 {
+		t.Fatalf("overview %s", body)
+	}
+	total := 0
+	for _, d := range o.Week {
+		total += d.Granted
+	}
+	if total != 2 || o.LastAccess == nil || len(o.Recent) != 5 {
+		t.Fatalf("week/recent %s", body)
+	}
+	if o.Users == nil || o.Users.Total != 2 || o.Users.WithoutFace != 2 || o.Users.WithoutCard != 1 {
+		t.Fatalf("users %+v", o.Users)
+	}
+	if o.Cards == nil || o.Cards.Active != 1 || o.Cards.Pending != 1 {
+		t.Fatalf("cards %+v", o.Cards)
+	}
+	if len(o.DeniedBursts) != 1 || o.DeniedBursts[0].CardUID != "BAD" || o.DeniedBursts[0].Count != 3 {
+		t.Fatalf("bursts %+v", o.DeniedBursts)
+	}
+	if o.TimeZone != "Asia/Ho_Chi_Minh" || len(o.Devices) != 1 || o.Devices[0].Online == nil || !*o.Devices[0].Online {
+		t.Fatalf("tz/devices %s", body)
+	}
+
+	// User: chỉ số liệu của mình, không có phần admin.
+	h.logout()
+	h.login(t, "an@example.test", userPassword)
+	_, body = h.api(t, "GET", "/api/stats/overview", "")
+	if strings.Contains(body, `"users":`) || strings.Contains(body, `"deniedBursts"`) || strings.Contains(body, "BAD") {
+		t.Fatalf("user overview leaks admin data: %s", body)
+	}
+	var mine store.Overview
+	_ = json.Unmarshal([]byte(body), &mine)
+	if mine.Today.Denied != 0 || len(mine.Recent) != 2 {
+		t.Fatalf("user overview %s", body)
+	}
+}
+
+func TestFaceFlow(t *testing.T) {
+	h := newHarness(t)
+	h.login(t, adminEmail, adminPass)
+	h.app.handleMQTTMessage("smartlock/device/d1/card/enroll", "AA")
+
+	st, body := h.api(t, "POST", "/api/face/enroll", `{"uid":"AA"}`)
+	expect(t, st, body, 403, `{"error":"master verification required"}`)
+	h.elevate(t)
+	st, body = h.api(t, "POST", "/api/face/enroll", `{"uid":"NOPE"}`)
+	expect(t, st, body, 404, `{"error":"card not found"}`)
+	st, body = h.api(t, "POST", "/api/face/enroll", `{"uid":"AA"}`)
+	expectStatus(t, st, body, 202)
+	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/face/enroll/start", "AA"}) {
+		t.Fatalf("published %v", last)
+	}
+	st, body = h.api(t, "POST", "/api/face/cancel", `{}`)
+	expectStatus(t, st, body, 202)
+	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/face/cancel", "1"}) {
+		t.Fatalf("published %v", last)
+	}
+
+	ev, closeEv := h.openEvents(t)
+	defer closeEv()
+	ev.expect("cards", `{"cards":[`)
+	ev.expect("enroll", `{"state":"scanned","deviceId":"d1","uid":"AA"`) // phiên quét thẻ vẫn còn hạn
+	h.app.handleMQTTMessage("smartlock/device/d1/face/status", `{"phase":"enroll","state":"prompt","uid":"AA","sample":0,"total":3,"message":"Look straight"}`)
+	ev.expect("face", `{"phase":"enroll","state":"prompt","uid":"AA","sample":0,"total":3,"message":"Look straight","deviceId":"d1"}`)
+	h.app.handleMQTTMessage("smartlock/device/d1/face/status", `{"phase":"enroll","state":"done","uid":"AA","sample":3,"total":3,"message":"Face enrolled"}`)
+	ev.expect("cards", `{"cards":[{"uid":"AA","status":"pending"`)
+	ev.expect("face", `{"phase":"enroll","state":"done"`)
+	h.app.handleMQTTMessage("smartlock/device/d1/face/status", `{"phase":"bogus"}`)
+
+	_, body = h.api(t, "GET", "/api/cards", "")
+	if c := decode[cardsResponse](t, body).Cards; c[0].FaceSamples != 3 {
+		t.Fatalf("face samples %+v", c)
+	}
+	_, body = h.api(t, "POST", "/api/users", `{"fullName":"An","email":"an@example.test"}`)
+	an := decode[userResponse](t, body).User
+	if an.FaceEnrolled {
+		t.Fatal("new user has a face")
+	}
+	h.api(t, "POST", "/api/cards/AA/assign", `{"userId":"`+an.ID+`"}`)
+	_, body = h.api(t, "GET", "/api/users/"+an.ID, "")
+	if u := decode[userResponse](t, body).User; !u.FaceEnrolled || u.FaceSamples != 3 {
+		t.Fatalf("user face %+v", u)
+	}
+
+	// Trạng thái mạch: online -> offline (LWT).
+	ev.expect("cards", `{"cards":[`) // từ lượt gắn thẻ
+	h.app.handleMQTTMessage("smartlock/device/d1/status", "offline")
+	ev.expect("device", `{"id":"d1","online":false`)
 }
 
 func TestMQTTMisc(t *testing.T) {

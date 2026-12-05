@@ -10,6 +10,7 @@ void OtpVerifyState::setForAccess(bool value)
 void OtpVerifyState::onEnter(LockController &ctx)
 {
     waitingForDecision = false;
+    lastActivity = millis();
     ctx.resetInput();
     ctx.lcd.clear();
     ctx.lcd.print("Enter OTP");
@@ -17,6 +18,7 @@ void OtpVerifyState::onEnter(LockController &ctx)
 
 void OtpVerifyState::onKey(LockController &ctx, char key)
 {
+    lastActivity = millis();
     if (waitingForDecision)
     {
         if (key == 'A')
@@ -29,6 +31,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
         if (key == 'D')
         {
             waitingForDecision = false;
+            if (forAccess)
+            {
+                ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP max attempts");
+            }
             forAccess = false;
 
             ctx.otp.clear();
@@ -84,6 +90,8 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
         {
             forAccess = false;
             ctx.verifyingForAccess = false;
+            ctx.access.record(ctx.pendingCardUid, "otp", true,
+                              AppConfig::Face::REQUIRED ? "card+face+otp" : "card+otp");
 
             ctx.lcd.clear();
             ctx.lcd.print("Access granted");
@@ -133,6 +141,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
 
     case IOtpService::VerifyResult::Expired:
         Serial.println("[OTP] OTP expired");
+        if (forAccess)
+        {
+            ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP expired");
+        }
 
         ctx.otp.clear();
         ctx.verifyingForAccess = false;
@@ -148,6 +160,10 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
 
     case IOtpService::VerifyResult::Inactive:
         Serial.println("[OTP] OTP inactive");
+        if (forAccess)
+        {
+            ctx.access.record(ctx.pendingCardUid, "otp", false, "OTP unavailable");
+        }
 
         ctx.otp.clear();
         ctx.verifyingForAccess = false;
@@ -184,7 +200,7 @@ void OtpVerifyState::onEnrollResult(LockController &ctx, bool ok)
 void OtpVerifyState::onOtpReceived(LockController &ctx)
 {
     waitingForDecision = false;
-    forAccess = true;
+    lastActivity = millis();
 
     ctx.resetInput();
 
@@ -194,4 +210,28 @@ void OtpVerifyState::onOtpReceived(LockController &ctx)
 
     ctx.lcd.clear();
     ctx.lcd.print("Enter new OTP");
+}
+
+// Nobody at the keypad: give up so the lock is free and the denial is logged.
+void OtpVerifyState::onTick(LockController &ctx)
+{
+    if (millis() - lastActivity < AppConfig::Otp::INPUT_TIMEOUT_MS)
+    {
+        return;
+    }
+    Serial.println("[OTP] No input, back to idle");
+    if (forAccess)
+    {
+        ctx.access.record(ctx.pendingCardUid, "otp", false, waitingForDecision ? "OTP max attempts" : "OTP timeout");
+    }
+    forAccess = false;
+    waitingForDecision = false;
+    ctx.otp.clear();
+    ctx.resetInput();
+    ctx.verifyingForAccess = false;
+    ctx.lcd.clear();
+    ctx.lcd.print("Timeout");
+    ctx.indicator.accessDenied();
+    delay(AppConfig::Otp::FAILURE_DELAY_MS);
+    ctx.setState(&ctx.idleState);
 }

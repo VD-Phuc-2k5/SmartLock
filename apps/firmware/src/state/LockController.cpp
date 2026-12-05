@@ -1,8 +1,10 @@
 #include "LockController.h"
 
+#include <cstdio>
+
 LockController::LockController(ILcd &lcd, IMqttClient &mqtt, IOtpService &otp, AccessIndicator &indicator,
                                DoorLock &doorLock, FaceService &face)
-    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face)
+    : lcd(lcd), mqtt(mqtt), otp(otp), indicator(indicator), doorLock(doorLock), face(face), access(mqtt)
 {
 }
 
@@ -17,6 +19,7 @@ void LockController::setState(IState *state)
 
 void LockController::tick()
 {
+    access.flush();
     if (current)
     {
         current->onTick(*this);
@@ -72,6 +75,71 @@ void LockController::onRemoteEnrollCancel()
     }
 }
 
+void LockController::onRemoteFaceEnroll(const String &uid)
+{
+    if (uid.length() == 0 || uid.length() > 31)
+    {
+        Serial.println("[FACE] Web enroll ignored: bad card UID");
+        return;
+    }
+    if (!isIdle() || idleState.busy() || verifyingForAccess || inputLength > 0)
+    {
+        // Don't touch pendingCardUid: it belongs to the person using the lock.
+        Serial.println("[FACE] Web enroll ignored: lock is busy");
+        publishFace("enroll", "busy", 0, nullptr, uid.c_str());
+        return;
+    }
+    Serial.printf("[FACE] Web enroll for card %s\n", uid.c_str());
+    resetInput();
+    pendingCardUid = uid;
+    setState(&faceEnrollState);
+}
+
+void LockController::onRemoteFaceCancel()
+{
+    // Same as '*' on the keypad in a face step.
+    if (current == &faceEnrollState || current == &faceVerifyState)
+    {
+        current->onKey(*this, '*');
+    }
+}
+
+void LockController::publishFace(const char *phase, const char *state, unsigned sample, const char *message,
+                                 const char *cardUid)
+{
+    if (!mqtt.isConnected())
+    {
+        return;
+    }
+    const char *src = cardUid != nullptr ? cardUid : pendingCardUid.c_str();
+    char uid[32];
+    size_t n = 0;
+    for (size_t i = 0; src[i] != '\0' && n + 1 < sizeof(uid); i++)
+    {
+        const char c = src[i];
+        if (isxdigit(static_cast<unsigned char>(c)) || c == ':')
+        {
+            uid[n++] = c;
+        }
+    }
+    uid[n] = '\0';
+    char text[40];
+    n = 0;
+    for (const char *p = message; p != nullptr && *p != '\0' && n + 1 < sizeof(text); p++)
+    {
+        if (*p != '"' && *p != '\\' && static_cast<unsigned char>(*p) >= 0x20)
+        {
+            text[n++] = *p;
+        }
+    }
+    text[n] = '\0';
+    char json[200];
+    snprintf(json, sizeof(json),
+             "{\"phase\":\"%s\",\"state\":\"%s\",\"uid\":\"%s\",\"sample\":%u,\"total\":%u,\"message\":\"%s\"}", phase,
+             state, uid, sample, AppConfig::Face::SAMPLES, text);
+    mqtt.publish(AppConfig::Topics::FACE_STATUS, json);
+}
+
 void LockController::onKey(char key)
 {
     if (current)
@@ -117,8 +185,7 @@ void LockController::onOtpReceived()
 
         if (current == &otpVerifyState)
         {
-            otpVerifyState.setForAccess(true);
-
+            // Keep forAccess as it was: an admin's enroll OTP must not unlock the door.
             lcd.clear();
             lcd.print("Enter new OTP");
         }
