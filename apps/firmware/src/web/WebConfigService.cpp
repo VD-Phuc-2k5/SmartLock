@@ -208,7 +208,7 @@ void WebConfigService::handleRoot()
 
         <input
             name="serverUrl"
-            placeholder="http://192.168.1.10:3000"
+            placeholder="http://192.168.1.10:3001"
             value=")rawliteral";
 
     html += config.serverUrl;

@@ -13,6 +13,8 @@ class RfidService : public IRfidService
     RfidService();
 
     void begin() override;
+    // VersionReg của RC522: 0x00/0xFF nghĩa là không đọc được qua SPI (dây hoặc nguồn).
+    uint8_t version();
     bool isCardPresent() override;
     String readUid() override;
 };

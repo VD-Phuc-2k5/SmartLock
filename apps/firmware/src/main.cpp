@@ -471,7 +471,25 @@ void setup()
 
     rfid.begin();
 
-    Serial.println("[SETUP] RFID OK");
+    {
+        uint8_t version = rfid.version();
+        Serial.printf("[SETUP] RFID version 0x%02X\n", version);
+        if (version == 0x00 || version == 0xFF)
+        {
+            // Không thấy RC522 qua SPI: báo trên LCD để kiểm tra dây/nguồn.
+            lcd.clear();
+            lcd.print("RFID not found");
+            delay(3000);
+        }
+        else
+        {
+            char text[17];
+            snprintf(text, sizeof(text), "RFID OK 0x%02X", version);
+            lcd.clear();
+            lcd.print(text);
+            delay(1500);
+        }
+    }
 
     // --------------------------------------------------------
     // 5. INDICATOR
