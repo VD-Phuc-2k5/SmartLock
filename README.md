@@ -7,14 +7,14 @@ Nhận diện khuôn mặt chạy trực tiếp trên mạch (ESP-DL). Mạch gi
 
 Nx monorepo, dùng pnpm.
 
-| Thư mục          | Mô tả                        | Cổng |
-| ---------------- | ---------------------------- | ---- |
-| `apps/client`    | Next.js (giao diện web)      | 3000 |
-| `apps/server`    | Node/TS, kết nối MQTT broker | 3001 |
-| `apps/server-go` | Bản viết lại bằng Go         | 3001 |
-| `apps/firmware`  | ESP-IDF 5.5.2 cho ESP32-S3   | –    |
+| Thư mục          | Mô tả                                                                     | Cổng |
+| ---------------- | ------------------------------------------------------------------------- | ---- |
+| `apps/client`    | Next.js (giao diện web)                                                   | 3000 |
+| `apps/server-go` | Server chính (Go): API, MQTT, PostgreSQL, đăng nhập                       | 3001 |
+| `apps/server`    | `webrtc-camera.py` (8081), Mosquitto; server Node cũ (thay bởi server-go) | 8081 |
+| `apps/firmware`  | ESP-IDF 5.5.2 cho ESP32-S3                                                | –    |
 
-> `server` và `server-go` cùng dùng cổng 3001, chỉ chạy **một** server mỗi lần.
+> `server` (Node) và `server-go` cùng dùng cổng 3001, chỉ chạy **một** server mỗi lần.
 
 ## Môi trường
 
@@ -23,12 +23,9 @@ nix develop      # ESP-IDF 5.5.2, Node 22, pnpm, Python ($WEBRTC_PYTHON), go, go
 pnpm install
 ```
 
-`apps/client/.env.local`:
+Chạy toàn bộ hệ thống (broker, PostgreSQL, server-go, camera, web, mạch) và kịch bản demo: [`docs/run.md`](docs/run.md).
 
-```
-NEXT_PUBLIC_API_URL=http://localhost:3001
-NEXT_PUBLIC_WEBRTC_URL=http://localhost:8081
-```
+Web không cần `.env`: trình duyệt gọi `/api` cùng cổng với web, `apps/client/proxy.ts` chuyển tiếp sang server (`API_URL`, `WEBRTC_URL`, mặc định `localhost:3001` và `:8081`).
 
 `apps/server/.env`:
 
