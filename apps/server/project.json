@@ -20,6 +20,12 @@
         "cwd": "apps/server"
       }
     },
+    "webrtc": {
+      "command": "./webrtc.sh",
+      "options": {
+        "cwd": "apps/server"
+      }
+    },
     "lint": {
       "command": "ruff check webrtc-camera.py",
       "options": {
