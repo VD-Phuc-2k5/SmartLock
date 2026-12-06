@@ -4,6 +4,7 @@
 .vscode/ipch
 node_modules
 dist
+.next
 .env
 cards.json
 .direnv
