@@ -8,6 +8,17 @@ class RfidService : public IRfidService
 {
   private:
     MFRC522 reader;
+    uint32_t lastDiagnosticAt = 0;
+    uint32_t polls = 0;
+    MFRC522::StatusCode requestStatus = MFRC522::STATUS_TIMEOUT;
+    MFRC522::StatusCode selectStatus = MFRC522::STATUS_TIMEOUT;
+    bool selectAttempted = false;
+    byte requestError = 0;
+    byte requestIrq = 0;
+    byte requestControl = 0;
+    byte requestBytes = 0;
+
+    void logDiagnostics();
 
   public:
     RfidService();
