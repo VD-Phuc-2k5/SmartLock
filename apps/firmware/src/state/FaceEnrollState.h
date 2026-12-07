@@ -5,8 +5,8 @@
 #include "IState.h"
 #include "face_auth.hpp"
 
-// Admin flow (master password -> OTP -> scan card): after the server accepted
-// or already knew the card, store AppConfig::Face::SAMPLES faces for it. The
+// Separate admin face enrollment requested from the web for an existing card.
+// Store AppConfig::Face::SAMPLES faces for it. The
 // camera streams a preview; each sample is taken when the user presses '#' or
 // the web capture button. '*' stops (the card then has no or fewer samples).
 class FaceEnrollState : public IState
@@ -33,5 +33,4 @@ class FaceEnrollState : public IState
     unsigned sample = 0;
     bool captureRequested = false;
     uint32_t deadline = 0;
-    uint32_t autoAfter = 0; // no automatic capture before this time (pose change)
 };

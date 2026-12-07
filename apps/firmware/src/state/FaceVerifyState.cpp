@@ -14,10 +14,8 @@ void FaceVerifyState::onEnter(LockController &ctx)
     captureRequested = false;
     mismatches = 0;
     deadline = millis() + AppConfig::Face::TIMEOUT_MS;
-    autoAfter = millis();
 
-    Serial.printf("[FACE] Verifying card %s: %s\n", ctx.pendingCardUid.c_str(),
-                  AppConfig::Face::AUTO_CAPTURE ? "auto capture, # to force" : "press # or web capture");
+    Serial.printf("[FACE] Verifying card %s: %s\n", ctx.pendingCardUid.c_str(), "press # or web capture");
     if (!ctx.face.ready())
     {
         deny(ctx, "Face unavailable");
@@ -93,10 +91,7 @@ void FaceVerifyState::onTick(LockController &ctx)
         ctx.face.requestCapture();
     }
 
-    // After a mismatch, wait before the next automatic attempt so three
-    // mismatches cannot happen within a second of each other.
-    const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
-    const FaceService::Poll poll = ctx.face.poll(allowAuto);
+    const FaceService::Poll poll = ctx.face.poll();
     if (poll.done)
     {
         handleResult(ctx, poll.result);
@@ -115,8 +110,6 @@ void FaceVerifyState::onTick(LockController &ctx)
 
 void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result &result)
 {
-    autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
-
     switch (result.status)
     {
     case Status::Match:

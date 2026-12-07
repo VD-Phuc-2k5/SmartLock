@@ -14,7 +14,7 @@ using face_auth::Quality;
 
 namespace
 {
-constexpr size_t JOB_BUFFER_BYTES = 64 * 1024; // QVGA JPEG q12 is ~3-10 KB
+constexpr size_t JOB_BUFFER_BYTES = 200 * 1024; // same limit as HttpCameraTransport, including VGA JPEGs
 constexpr uint32_t WORKER_STACK = 16 * 1024;
 constexpr UBaseType_t WORKER_PRIORITY = 2;
 constexpr BaseType_t WORKER_CORE = 0;    // loop() runs on core 1
@@ -51,9 +51,9 @@ bool FaceService::begin(bool cameraReady)
                          xTaskCreatePinnedToCore(workerMain, "face_ai", WORKER_STACK, this, WORKER_PRIORITY, nullptr,
                                                  WORKER_CORE) == pdPASS;
     available = started;
-    Serial.printf("[FACE] Model %s (%s), threshold %.3f, auto capture %s, AI task on core %d\n",
+    Serial.printf("[FACE] Model %s (%s), threshold %.3f, manual capture, AI task on core %d\n",
                   available ? "ready" : "FAILED", esp_err_to_name(err), AppConfig::Face::THRESHOLD,
-                  AppConfig::Face::AUTO_CAPTURE ? "on" : "off", static_cast<int>(WORKER_CORE));
+                  static_cast<int>(WORKER_CORE));
     return available;
 }
 
@@ -119,10 +119,6 @@ void FaceService::runJob(const Job &job, JobResult &out)
     case JobType::Inspect:
         out.inspection = auth.inspect(jobBuffer, job.length, limits);
         break;
-    case JobType::CaptureKept:
-        out.result = job.action == Action::Verify ? auth.verify_inspected(job.uid, AppConfig::Face::THRESHOLD)
-                                                  : auth.enroll_inspected(job.uid, job.sample);
-        break;
     case JobType::CaptureFrame:
         out.result = job.action == Action::Verify
                          ? auth.verify(jobBuffer, job.length, job.uid, AppConfig::Face::THRESHOLD)
@@ -170,7 +166,6 @@ void FaceService::startSession(Action action, const String &uid, unsigned sample
     sessionUid = uid;
     sessionSample = sample;
     manualPending = false;
-    goodStreak = 0;
     haveQuality = false;
     lastPreviewAt = 0;
     transport.sendState("STREAMING");
@@ -185,11 +180,10 @@ void FaceService::stopSession()
     ++session;
     active = false;
     manualPending = false;
-    goodStreak = 0;
     transport.sendState("STOPPED");
 }
 
-FaceService::Poll FaceService::poll(bool allowAuto)
+FaceService::Poll FaceService::poll()
 {
     Poll out;
     if (!active || !available)
@@ -217,33 +211,16 @@ FaceService::Poll FaceService::poll(bool allowAuto)
             }
             haveQuality = true;
             lastQuality = in.quality;
-            goodStreak = in.quality == Quality::Ok ? goodStreak + 1 : 0;
-
-            if (allowAuto && AppConfig::Face::AUTO_CAPTURE && goodStreak >= AppConfig::Face::AUTO_STABLE_FRAMES)
-            {
-                // jobBuffer still holds this frame's JPEG; the AI task keeps its
-                // decoded image, so only the embedding is left to compute.
-                Serial.printf("[FACE] auto capture: width=%d bright=%.0f sharp=%.0f decode_ms=%lu detect_ms=%lu\n",
-                              in.box[2] - in.box[0], in.brightness, in.sharpness,
-                              static_cast<unsigned long>(in.decode_ms), static_cast<unsigned long>(in.detect_ms));
-                transport.sendState("CAPTURING");
-                transport.send(jobBuffer, jobLength, true);
-                lastPreviewAt = millis() + FINAL_HOLD_MS;
-                goodStreak = 0;
-                out.captureStarted = submit(JobType::CaptureKept, jobLength);
-                out.automatic = true;
-            }
         }
         else if (done.session == session)
         {
             out.done = true;
-            out.automatic = done.type == JobType::CaptureKept;
             out.result = done.result;
             haveQuality = false; // show the next hint again after a capture
-            Serial.printf("[FACE] %s%s uid=%s status=%s faces=%u score=%.3f ai_ms=%lu\n",
-                          sessionAction == Action::Verify ? "verify" : "enroll", out.automatic ? "(auto)" : "",
-                          sessionUid.c_str(), face_auth::to_string(done.result.status), done.result.faces,
-                          done.result.score, static_cast<unsigned long>(done.ms));
+            Serial.printf("[FACE] %s uid=%s status=%s faces=%u score=%.3f ai_ms=%lu\n",
+                          sessionAction == Action::Verify ? "verify" : "enroll", sessionUid.c_str(),
+                          face_auth::to_string(done.result.status), done.result.faces, done.result.score,
+                          static_cast<unsigned long>(done.ms));
         }
         if (out.done || out.captureStarted)
         {
@@ -263,7 +240,6 @@ FaceService::Poll FaceService::poll(bool allowAuto)
             transport.sendState("CAPTURING");
             transport.send(frame.data, frame.size, true);
             lastPreviewAt = millis() + FINAL_HOLD_MS;
-            goodStreak = 0;
             out.captureStarted = submit(JobType::CaptureFrame, jobLength);
         }
         camera.release();
@@ -281,7 +257,7 @@ FaceService::Poll FaceService::poll(bool allowAuto)
     if (frame.data != nullptr)
     {
         transport.send(frame.data, frame.size, false);
-        if (!busy && AppConfig::Face::AUTO_CAPTURE && copyFrame(frame.data, frame.size))
+        if (!busy && copyFrame(frame.data, frame.size))
         {
             submit(JobType::Inspect, jobLength);
         }

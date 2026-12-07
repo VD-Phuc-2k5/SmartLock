@@ -1,12 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   CircleCheck,
   CreditCard,
   Nfc,
-  ScanFace,
   TriangleAlert,
   UserPlus,
 } from 'lucide-react';
@@ -474,23 +472,10 @@ function Done({ card, onAgain }: { card: Card; onAgain: () => void }) {
             Đã gắn thẻ <span className="font-mono">{card.uid}</span> cho{' '}
             {card.user?.fullName}
           </p>
-          <p className="text-fg-muted">
-            {card.faceSamples > 0
-              ? 'Thẻ đã có mẫu khuôn mặt nên dùng được ngay.'
-              : 'Bước cuối: đăng ký khuôn mặt cho thẻ này. Khi quẹt thẻ, khóa cửa sẽ đối chiếu khuôn mặt trước khi mở.'}
-          </p>
+          <p className="text-fg-muted">Đã hoàn tất đăng ký thẻ RFID.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {card.faceSamples === 0 && (
-          <Link
-            href={'/face?uid=' + encodeURIComponent(card.uid)}
-            className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 font-medium text-accent-fg hover:opacity-90"
-          >
-            <ScanFace className="size-4" aria-hidden />
-            Đăng ký khuôn mặt
-          </Link>
-        )}
         <Button onClick={onAgain}>Đăng ký thẻ khác</Button>
       </div>
     </div>

@@ -19,8 +19,7 @@ class HttpCameraTransport;
 // on core 1 and keeps streaming preview frames and scanning the keypad while a
 // frame is analysed. A face step is a session: startSession() begins the
 // preview; poll() (every loop) sends preview frames, hands frames to the AI
-// task for rating, starts the capture automatically once AUTO_STABLE_FRAMES
-// good frames came in a row (or on requestCapture()), and reports the result.
+// task for rating, captures only on requestCapture(), and reports the result.
 // The analysed frame is uploaded as the final capture for the web page.
 class FaceService
 {
@@ -37,7 +36,6 @@ class FaceService
         face_auth::Quality quality = face_auth::Quality::NoFace;
         bool captureStarted = false; // a capture was handed to the AI task this call
         bool done = false;           // a capture finished: see result
-        bool automatic = false;      // the finished capture was automatic
         face_auth::Result result{face_auth::Status::Error, 0.0f, 0};
     };
 
@@ -60,8 +58,7 @@ class FaceService
     {
         manualPending = true;
     }
-    // allowAuto=false keeps previewing and rating without capturing.
-    Poll poll(bool allowAuto = true);
+    Poll poll();
 
     unsigned samples(const String &uid);
     // Removes samples with index >= keep (left over from an earlier, larger enrollment).
@@ -74,7 +71,6 @@ class FaceService
     enum class JobType : uint8_t
     {
         Inspect,      // rate jobBuffer, keep the decoded frame when it is good
-        CaptureKept,  // verify/enroll the frame kept by the last Inspect
         CaptureFrame, // full pipeline on jobBuffer (manual capture)
     };
 
@@ -122,7 +118,6 @@ class FaceService
     bool busy = false;
     bool manualPending = false;
     uint32_t lastPreviewAt = 0;
-    uint8_t goodStreak = 0;
     bool haveQuality = false;
     face_auth::Quality lastQuality = face_auth::Quality::NoFace;
 };

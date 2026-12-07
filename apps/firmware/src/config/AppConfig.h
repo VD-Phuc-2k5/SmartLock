@@ -27,8 +27,8 @@ namespace Mqtt
 {
 constexpr uint16_t PORT = 1883;
 // otp, verify/enroll results, face capture, card enroll start/cancel,
-// face enroll start/cancel (+2 spare).
-constexpr uint8_t MAX_SUBSCRIPTIONS = 10;
+// face enroll start/cancel, camera start/stop/capture (+1 spare).
+constexpr uint8_t MAX_SUBSCRIPTIONS = 12;
 // How long to wait for the server's card verify/enroll answer.
 constexpr uint32_t ANSWER_TIMEOUT_MS = 5000;
 } // namespace Mqtt
@@ -69,21 +69,11 @@ constexpr bool REQUIRED = false;
 constexpr float THRESHOLD = CONFIG_SMARTLOCK_FACE_THRESHOLD_PERMILLE / 1000.0f;
 constexpr unsigned SAMPLES = CONFIG_SMARTLOCK_FACE_SAMPLES;
 constexpr uint32_t TIMEOUT_MS = CONFIG_SMARTLOCK_FACE_TIMEOUT_MS;
-// Preview frames uploaded while a face step waits; each one is also
-// rated by the detector when auto capture is on.
-constexpr uint32_t PREVIEW_INTERVAL_MS = 100; // ~10 fps at 2 Mbps (a QVGA JPEG takes ~20 ms)
-#ifdef CONFIG_SMARTLOCK_FACE_AUTO_CAPTURE
-constexpr bool AUTO_CAPTURE = true;
-#else
-constexpr bool AUTO_CAPTURE = false;
-#endif
-// Consecutive good frames before an automatic capture (avoids motion).
-constexpr uint8_t AUTO_STABLE_FRAMES = 2;
-// Enrollment: pause after a stored sample so the user can change pose.
-constexpr uint32_t POSE_CHANGE_MS = 1500;
-// Frame quality limits for 320x240 (see face_auth::QualityLimits).
-constexpr int MIN_FACE_PX = 70;
-constexpr int MAX_FACE_PX = 200;
+// Preview only; a capture requires '#' on the keypad or the web button.
+constexpr uint32_t PREVIEW_INTERVAL_MS = 100;
+// Frame quality limits for the VGA preview.
+constexpr int MIN_FACE_PX = 140;
+constexpr int MAX_FACE_PX = 400;
 constexpr float MIN_BRIGHTNESS = 60.0f;
 constexpr float MAX_BRIGHTNESS = 210.0f;
 constexpr float MIN_SHARPNESS = CONFIG_SMARTLOCK_FACE_MIN_SHARPNESS;
@@ -132,6 +122,9 @@ constexpr char FACE_CANCEL[] = SMARTLOCK_TOPIC("face/cancel");
 constexpr char STATUS[] = SMARTLOCK_TOPIC("status");
 // Server/web -> device: take the face capture now (same as '#' on the keypad).
 constexpr char FACE_CAPTURE[] = SMARTLOCK_TOPIC("face/capture");
+constexpr char CAMERA_START[] = SMARTLOCK_TOPIC("camera/start");
+constexpr char CAMERA_STOP[] = SMARTLOCK_TOPIC("camera/stop");
+constexpr char CAMERA_CAPTURE[] = SMARTLOCK_TOPIC("camera/capture");
 } // namespace Topics
 
 namespace Indicator

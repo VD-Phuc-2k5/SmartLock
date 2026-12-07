@@ -94,7 +94,7 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
     }
 
     enrolling = false;
-    waitingSince = millis(); // without the face step, wait for the next card
+    waitingSince = millis();
 
     // Not added to the offline list: a new card waits for an admin to assign it
     // to a user. The list is updated when the server answers card/verify.
@@ -106,20 +106,13 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
     }
     else
     {
-        // The card already exists on the server: (re)enroll its face.
+        // The card already exists on the server; keep its enrollment unchanged.
         ctx.lcd.print("Duplicate");
     }
 
     delay(AppConfig::Otp::FAILURE_DELAY_MS);
-    if (AppConfig::Face::REQUIRED && ctx.pendingCardUid.length() > 0)
-    {
-        ctx.setState(&ctx.faceEnrollState);
-        return;
-    }
-    // No face step: ready for the next card.
-    ctx.lcd.clear();
-    ctx.lcd.print("Scan card");
-    waitingSince = millis();
+    // RFID enrollment is complete. Face enrollment is a separate admin action.
+    ctx.setState(&ctx.idleState);
 }
 
 void EnrollState::onOtpReceived(LockController &ctx)

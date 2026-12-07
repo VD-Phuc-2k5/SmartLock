@@ -35,6 +35,5 @@ class FaceVerifyState : public IState
     bool otpReady = false;
     bool captureRequested = false;
     uint8_t mismatches = 0;
-    uint32_t autoAfter = 0; // no automatic capture before this time
     uint32_t deadline = 0;
 };

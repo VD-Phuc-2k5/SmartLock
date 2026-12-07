@@ -17,14 +17,13 @@ void FaceEnrollState::onEnter(LockController &ctx)
     sample = 0;
     captureRequested = false;
     Serial.printf("[FACE] Enrolling %u samples for card %s: %s\n", AppConfig::Face::SAMPLES, ctx.pendingCardUid.c_str(),
-                  AppConfig::Face::AUTO_CAPTURE ? "auto capture, # to force" : "press # or web capture");
+                  "press # or web capture");
     if (!ctx.face.ready())
     {
         finish(ctx, "Face unavailable", false);
         return;
     }
     deadline = millis() + AppConfig::Face::TIMEOUT_MS;
-    autoAfter = millis();
     ctx.face.startSession(FaceService::Action::Enroll, ctx.pendingCardUid, 0);
     Serial.printf("[FACE] Sample 1: %s\n", POSES[0]);
     prompt(ctx);
@@ -77,10 +76,7 @@ void FaceEnrollState::onTick(LockController &ctx)
         ctx.face.requestCapture();
     }
 
-    // After each stored sample, give the user time to change pose before the
-    // next automatic capture (otherwise all samples would be near-identical).
-    const bool allowAuto = static_cast<int32_t>(millis() - autoAfter) >= 0;
-    const FaceService::Poll poll = ctx.face.poll(allowAuto);
+    const FaceService::Poll poll = ctx.face.poll();
     if (poll.done)
     {
         handleResult(ctx, poll.result);
@@ -110,7 +106,6 @@ void FaceEnrollState::handleResult(LockController &ctx, const face_auth::Result 
             return;
         }
         deadline = millis() + AppConfig::Face::TIMEOUT_MS;
-        autoAfter = millis() + AppConfig::Face::POSE_CHANGE_MS;
         ctx.face.setSample(sample);
         ctx.publishFace("enroll", "sample", sample);
         ctx.indicator.unlocked(); // short beep: sample stored

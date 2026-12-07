@@ -45,8 +45,8 @@ bool CameraService::begin()
 
     if (psramFound())
     {
-        config.frame_size = FRAMESIZE_QVGA;
-        config.jpeg_quality = 12;
+        config.frame_size = FRAMESIZE_VGA;
+        config.jpeg_quality = 10;
         config.fb_count = 2;
         config.fb_location = CAMERA_FB_IN_PSRAM;
         config.grab_mode = CAMERA_GRAB_LATEST;
@@ -79,9 +79,9 @@ bool CameraService::begin()
 
     if (sensor != nullptr)
     {
-        sensor->set_framesize(sensor, psramFound() ? FRAMESIZE_QVGA : FRAMESIZE_QQVGA);
+        sensor->set_framesize(sensor, psramFound() ? FRAMESIZE_VGA : FRAMESIZE_QQVGA);
 
-        sensor->set_quality(sensor, psramFound() ? 12 : 15);
+        sensor->set_quality(sensor, psramFound() ? 10 : 15);
 
 #ifdef CONFIG_SMARTLOCK_CAMERA_ROTATE_180
         // The camera on this board is mounted upside down; the face detector
