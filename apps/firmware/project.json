@@ -14,7 +14,7 @@
       }
     },
     "monitor": {
-      "command": "idf.py -p {args.port} monitor",
+      "command": "idf.py -p {args.port} monitor --monitor-baud 2000000",
       "options": {
         "cwd": "apps/firmware"
       }
