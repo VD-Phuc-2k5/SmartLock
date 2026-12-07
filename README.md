@@ -58,6 +58,9 @@ pnpm nx run-many -t dev webrtc --parallel  # chạy tất cả cùng lúc
   thẻ có email thành user mới (chưa có mật khẩu) + thẻ active, thẻ không email thành thẻ chờ gán.
 - Admin đầu tiên: đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Gắn thẻ trên web cần thêm `MASTER_PASSWORD` + OTP gửi về email admin.
 - Đăng ký thẻ từ web: admin qua bước mật khẩu master + OTP → `POST /api/enroll/start` → mạch hiện "Scan card"
+- Quét RFID xong, mạch trở về chờ; admin gắn thẻ cho người dùng là hoàn tất đăng ký thẻ. Đăng ký khuôn mặt là thao tác riêng ở trang `/face`.
+- Tại trang `/face`, admin có thể **Bật camera**, **Chụp ảnh**, **Tắt camera** trực tiếp trên web; không cần phím B/C. Các lệnh qua `POST /api/camera/start`, `/api/camera/capture`, `/api/camera/stop` → MQTT `camera/start`, `camera/capture`, `camera/stop`. Chụp ảnh kết thúc lượt xem trước. Cần firmware có đăng ký nhận các topic này.
+- Camera dùng VGA 640×480, JPEG quality 10 trên mạch có PSRAM. Video chỉ xem trước; ảnh chụp được lấy khi bấm `#` trên mạch hoặc nút **Chụp ảnh** ở trang đăng ký khuôn mặt (`POST /api/face/capture`, chỉ admin). Mạch không tự chụp.
   (chờ 60 giây) → thẻ quét được lưu ở trạng thái chờ gán và hiện ngay trên web qua `GET /api/events` (SSE).
 - Test cần DB: `TEST_DATABASE_URL=postgres://...?...sslmode=disable pnpm nx test server-go` (mỗi test dùng một schema tạm). Không đặt thì các test DB bị bỏ qua.
 

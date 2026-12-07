@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import io
 import os
+import time
+from fractions import Fraction
 
 import av
 from aiohttp import web
@@ -40,9 +42,22 @@ async def cors_middleware(request: web.Request, handler):
 class CameraVideoTrack(VideoStreamTrack):
     """Convert the most recent JPEG into a WebRTC-compatible video frame."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.started_at: float | None = None
+        self.frame_number = 0
+
     async def recv(self) -> av.VideoFrame:
-        pts, time_base = await self.next_timestamp()
-        await asyncio.sleep(FRAME_INTERVAL)
+        # Match RTP timestamps to the actual 10 fps cadence. The base class
+        # timestamps advance at 30 fps, which misreports this stream's rate.
+        if self.started_at is None:
+            self.started_at = time.monotonic()
+        target = self.started_at + self.frame_number * FRAME_INTERVAL
+        await asyncio.sleep(max(0, target - time.monotonic()))
+        elapsed = time.monotonic() - self.started_at
+        pts = round(elapsed * 90_000)
+        time_base = Fraction(1, 90_000)
+        self.frame_number = max(self.frame_number + 1, int(elapsed / FRAME_INTERVAL) + 1)
 
         jpeg = latest_jpeg
         if jpeg:

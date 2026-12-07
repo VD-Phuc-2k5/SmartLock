@@ -36,7 +36,7 @@ PORT=8080 API_URL=http://10.0.0.5:3001 WEBRTC_URL=http://10.0.0.5:8081 pnpm nx s
 | `/history` | mọi người | Admin: toàn bộ lịch sử, lọc theo URL, tải CSV. User: lịch sử của mình theo ngày |
 | `/face`    | mọi người | Admin: đăng ký khuôn mặt cho thẻ. User: xem nhận diện trực tiếp                 |
 | `/users`   | admin     | Thêm/sửa/khóa/xóa người dùng, đặt mật khẩu, khóa/gỡ thẻ                         |
-| `/enroll`  | admin     | Mật khẩu master → OTP email → quét thẻ → gắn người dùng → khuôn mặt             |
+| `/enroll`  | admin     | Mật khẩu master → OTP email → quét thẻ → gắn người dùng → hoàn tất              |
 | `/profile` | mọi người | Thông tin tài khoản, đổi mật khẩu                                               |
 
 Dữ liệu realtime đi qua một kết nối SSE `/api/events` dùng chung (`lib/events.tsx`).
