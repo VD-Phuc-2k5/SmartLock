@@ -20,12 +20,126 @@ import { api, ApiError, errorText } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEvent } from '@/lib/events';
 import { FACE_POSES, faceText } from '@/lib/format';
-import type { Card, FaceStatus } from '@/lib/types';
+import type { Card, Device, FaceStatus } from '@/lib/types';
 import { useCameraStream } from '@/lib/useCameraStream';
 
 type Tone = 'idle' | 'ok' | 'bad';
 
 const FACE_TIMEOUT_MS = 90_000;
+
+function CameraControls({
+  disabled,
+  deviceId,
+}: {
+  disabled: boolean;
+  deviceId?: string;
+}) {
+  const toast = useToast();
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [cameraState, setCameraState] = useState('IDLE');
+  const [notice, setNotice] = useState('');
+  const target =
+    deviceId || selected || (devices.length === 1 ? devices[0].id : '');
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .devices()
+      .then((d) => {
+        if (!cancelled) setDevices(d);
+      })
+      .catch(() => undefined);
+    const update = async () => {
+      try {
+        const s = await api.cameraState();
+        if (!cancelled) setCameraState(s.state);
+      } catch {
+        /* Connection errors are shown when issuing a command. */
+      }
+    };
+    void update();
+    const timer = window.setInterval(() => void update(), 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  async function command(action: 'start' | 'capture' | 'stop') {
+    setBusy(true);
+    setNotice('');
+    try {
+      if (action === 'start') await api.startCamera(target);
+      else if (action === 'capture') await api.captureCamera(target);
+      else await api.stopCamera(target);
+      setNotice(
+        action === 'start'
+          ? 'Đã gửi lệnh bật camera. Đang chờ hình từ mạch...'
+          : action === 'capture'
+            ? 'Đã gửi lệnh chụp ảnh.'
+            : 'Đã gửi lệnh tắt camera.',
+      );
+    } catch (err) {
+      toast(errorText(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-3">
+      {!deviceId && devices.length > 1 && (
+        <Field label="Camera của khóa cửa">
+          {(id) => (
+            <Select
+              id={id}
+              value={selected}
+              disabled={disabled || busy}
+              onChange={(e) => setSelected(e.target.value)}
+            >
+              <option value="">Chọn khóa cửa</option>
+              {devices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.id}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          variant="primary"
+          disabled={disabled || busy || !target}
+          onClick={() => void command('start')}
+        >
+          Bật camera
+        </Button>
+        <Button
+          disabled={disabled || busy || !target}
+          onClick={() => void command('capture')}
+        >
+          Chụp ảnh
+        </Button>
+        <Button
+          disabled={disabled || busy || !target}
+          onClick={() => void command('stop')}
+        >
+          Tắt camera
+        </Button>
+      </div>
+      <p className="text-center text-sm text-fg-muted" aria-live="polite">
+        {disabled
+          ? 'Camera đang dùng cho phiên khuôn mặt. Dùng nút chụp của phiên bên dưới.'
+          : cameraState === 'STREAMING'
+            ? 'Camera đang truyền hình xem trước.'
+            : notice || 'Bấm Bật camera để xem hình từ khóa cửa.'}
+      </p>
+    </div>
+  );
+}
 
 /** Camera của khóa cửa + khung oval căn mặt; viền oval đổi màu theo trạng thái. */
 function CameraOval({
@@ -145,12 +259,14 @@ function AdminFace() {
   const [uid, setUid] = useState(params.get('uid') ?? '');
   const [running, setRunning] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const [status, setStatus] = useState<FaceStatus | null>(null);
   const [result, setResult] = useState<{
     ok: boolean;
     samples: number;
     message: string;
   } | null>(null);
+  const deviceId = cards?.find((c) => c.uid === uid)?.deviceId || undefined;
 
   useEffect(() => {
     api.cards('active').then(setCards, setError);
@@ -161,6 +277,7 @@ function AdminFace() {
 
   useEvent<FaceStatus>('face', (s) => {
     if (!running || s.phase !== 'enroll' || (s.uid && s.uid !== uid)) return;
+    if (deviceId && s.deviceId !== deviceId) return;
     setStatus(s);
     if (s.state === 'done' || s.state === 'failed' || s.state === 'busy') {
       setRunning(false);
@@ -184,7 +301,7 @@ function AdminFace() {
     const t = window.setTimeout(() => {
       setRunning(false);
       // Bảo mạch thoát chế độ đăng ký, tránh lần sau bị báo bận.
-      void api.cancelFace().catch(() => undefined);
+      void api.cancelFace(deviceId).catch(() => undefined);
       setResult({
         ok: false,
         samples: 0,
@@ -193,7 +310,7 @@ function AdminFace() {
       });
     }, FACE_TIMEOUT_MS);
     return () => window.clearTimeout(t);
-  }, [running, status]);
+  }, [running, status, deviceId]);
 
   async function start() {
     setStarting(true);
@@ -202,7 +319,7 @@ function AdminFace() {
     // Bật trước khi gọi API: sự kiện "face" có thể tới trước phản hồi 202.
     setRunning(true);
     try {
-      await api.startFaceEnroll(uid);
+      await api.startFaceEnroll(uid, deviceId);
     } catch (err) {
       setRunning(false);
       if (err instanceof ApiError && err.status === 403) await refresh();
@@ -216,13 +333,24 @@ function AdminFace() {
     setRunning(false);
     setStatus(null);
     try {
-      await api.cancelFace();
+      await api.cancelFace(deviceId);
     } catch (err) {
       toast(errorText(err), 'error');
     }
   }
 
   const card = cards?.find((c) => c.uid === uid);
+
+  async function capture() {
+    setCapturing(true);
+    try {
+      await api.captureFace(deviceId);
+    } catch (err) {
+      toast(errorText(err), 'error');
+    } finally {
+      setCapturing(false);
+    }
+  }
   const done =
     status?.state === 'sample' ||
     status?.state === 'done' ||
@@ -243,6 +371,14 @@ function AdminFace() {
         title="Khuôn mặt"
         description="Đăng ký khuôn mặt cho thẻ. Khi quẹt thẻ, khóa cửa sẽ đối chiếu khuôn mặt trước khi mở."
       />
+      {elevated && (
+        <div className="mx-auto mb-6 max-w-xl">
+          <CameraOval
+            tone={result ? (result.ok ? 'ok' : 'bad') : toneOf(status)}
+          />
+          <CameraControls disabled={running || starting} deviceId={deviceId} />
+        </div>
+      )}
       {!elevated ? (
         <div className="max-w-xl rounded-lg border border-border bg-surface p-5">
           <p className="mb-4 font-medium">
@@ -290,10 +426,6 @@ function AdminFace() {
             )}
           </div>
 
-          <CameraOval
-            tone={result ? (result.ok ? 'ok' : 'bad') : toneOf(status)}
-          />
-
           <p
             className="mt-4 min-h-8 text-center text-xl font-semibold"
             aria-live="polite"
@@ -321,7 +453,8 @@ function AdminFace() {
           </p>
           {running && (
             <p className="mt-1 text-center text-fg-muted">
-              Nhìn vào camera trên khóa cửa. Mạch tự chụp khi khuôn mặt hợp lệ.
+              Nhìn vào camera trên khóa cửa rồi bấm Chụp ảnh hoặc phím # trên
+              mạch cho từng mẫu.
             </p>
           )}
 
@@ -332,9 +465,20 @@ function AdminFace() {
 
           <div className="mt-6 flex justify-center gap-2">
             {running ? (
-              <Button size="lg" onClick={() => void cancel()}>
-                Hủy
-              </Button>
+              <>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  loading={capturing}
+                  disabled={!status || status.state === 'capturing' || starting}
+                  onClick={() => void capture()}
+                >
+                  Chụp ảnh
+                </Button>
+                <Button size="lg" onClick={() => void cancel()}>
+                  Hủy
+                </Button>
+              </>
             ) : (
               <Button
                 variant="primary"
@@ -371,7 +515,8 @@ function MyFace() {
   }, [status]);
 
   const line = useMemo(() => {
-    if (!status) return 'Quẹt thẻ ở khóa cửa rồi nhìn vào camera.';
+    if (!status)
+      return 'Quẹt thẻ ở khóa cửa, nhìn vào camera rồi bấm phím # để chụp.';
     if (status.state === 'matched') return 'Khuôn mặt khớp. Cửa đã mở.';
     if (status.state === 'capturing') return 'Giữ yên, đang nhận diện...';
     return faceText(status.message || 'Look here');

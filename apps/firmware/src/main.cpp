@@ -386,6 +386,47 @@ bool uploadCameraFrame(const uint8_t *data, size_t size, bool finalCapture = fal
     return cameraTransport.send(data, size, finalCapture);
 }
 
+// Shared by the web MQTT commands and the physical fallback keys.
+static void startCameraPreview()
+{
+    if (!cameraReady || !controller.canPreviewCamera())
+    {
+        Serial.println("[CAMERA] Cannot start: camera unavailable or lock busy");
+        return;
+    }
+    cameraStreaming = true;
+    lastCameraStreamAt = 0;
+    cameraTransport.sendState("STREAMING");
+}
+
+static void stopCameraPreview()
+{
+    if (cameraStreaming)
+    {
+        cameraStreaming = false;
+        cameraTransport.sendState("STOPPED");
+    }
+}
+
+static void captureCameraPreview()
+{
+    if (!cameraReady || !controller.canPreviewCamera())
+    {
+        Serial.println("[CAMERA] Cannot capture: camera unavailable or lock busy");
+        return;
+    }
+    cameraStreaming = false;
+    cameraTransport.sendState("CAPTURING");
+    camera.capture(); // discard a frame queued before the button press
+    camera.release();
+    const CameraFrame frame = camera.capture();
+    if (!frame.data || !uploadCameraFrame(frame.data, frame.size, true))
+    {
+        cameraTransport.sendState("ERROR");
+    }
+    camera.release();
+}
+
 // ============================================================
 // SETUP
 // ============================================================
@@ -584,6 +625,9 @@ void setup()
     });
 
     mqtt.subscribe(AppConfig::Topics::FACE_CANCEL, [](const char *, unsigned int) { controller.onRemoteFaceCancel(); });
+    mqtt.subscribe(AppConfig::Topics::CAMERA_START, [](const char *, unsigned int) { startCameraPreview(); });
+    mqtt.subscribe(AppConfig::Topics::CAMERA_STOP, [](const char *, unsigned int) { stopCameraPreview(); });
+    mqtt.subscribe(AppConfig::Topics::CAMERA_CAPTURE, [](const char *, unsigned int) { captureCameraPreview(); });
 
     Serial.println("[SETUP] Face enroll start/cancel subscription OK");
 
@@ -703,7 +747,7 @@ void loop()
 
     // B/C streaming is an idle-screen feature. Face steps stream on their own,
     // and in the OTP step a stray B must not slow the keypad down.
-    if (cameraStreaming && !controller.isIdle())
+    if (cameraStreaming && !controller.canPreviewCamera())
     {
         cameraStreaming = false;
         cameraTransport.sendState("STOPPED");
@@ -753,58 +797,11 @@ void loop()
 
         if (key == 'B' && controller.isIdle())
         {
-            if (!cameraReady)
-            {
-                Serial.println("[CAMERA] Cannot stream: camera not ready");
-            }
-            else if (!cameraStreaming)
-            {
-                cameraStreaming = true;
-                lastCameraStreamAt = 0;
-                cameraTransport.sendState("STREAMING");
-                Serial.println("[CAMERA] Streaming started");
-            }
+            startCameraPreview();
         }
         else if (key == 'C' && controller.isIdle())
         {
-            if (!cameraReady)
-            {
-                Serial.println("[CAMERA] Cannot capture: camera not ready");
-            }
-            else if (cameraStreaming)
-            {
-                cameraStreaming = false;
-                cameraTransport.sendState("CAPTURING");
-                Serial.println("[CAMERA] Stream stopped; capturing final image");
-
-                CameraFrame frame = camera.capture();
-
-                if (frame.data != nullptr && frame.size > 0)
-                {
-                    const bool saved = uploadCameraFrame(frame.data, frame.size, true);
-
-                    if (saved)
-                    {
-                        Serial.println("[CAMERA] Final image queued for upload");
-                    }
-                    else
-                    {
-                        Serial.println("[CAMERA] Final image send FAILED");
-                        cameraTransport.sendState("ERROR");
-                    }
-                }
-                else
-                {
-                    Serial.println("[CAMERA] Final capture FAILED");
-                    cameraTransport.sendState("ERROR");
-                }
-
-                camera.release();
-            }
-            else
-            {
-                Serial.println("[CAMERA] Press B to start streaming first");
-            }
+            captureCameraPreview();
         }
         else
         {

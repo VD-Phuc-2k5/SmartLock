@@ -190,6 +190,15 @@ export const api = {
     send<void>('POST', '/api/face/enroll', { uid, deviceId }),
   cancelFace: (deviceId?: string) =>
     send<void>('POST', '/api/face/cancel', { deviceId }),
+  captureFace: (deviceId?: string) =>
+    send<void>('POST', '/api/face/capture', { deviceId }),
+  startCamera: (deviceId?: string) =>
+    send<void>('POST', '/api/camera/start', { deviceId }),
+  cameraState: () => get<{ state: string }>('/api/camera/state'),
+  stopCamera: (deviceId?: string) =>
+    send<void>('POST', '/api/camera/stop', { deviceId }),
+  captureCamera: (deviceId?: string) =>
+    send<void>('POST', '/api/camera/capture', { deviceId }),
 
   accessLogs: (q: AccessQuery) =>
     get<AccessLogPage>('/api/access-logs' + query(q)),

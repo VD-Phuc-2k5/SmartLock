@@ -904,6 +904,11 @@ func TestFaceFlow(t *testing.T) {
 	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/face/enroll/start", "AA"}) {
 		t.Fatalf("published %v", last)
 	}
+	st, body = h.api(t, "POST", "/api/face/capture", `{"deviceId":"d1"}`)
+	expectStatus(t, st, body, 202)
+	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/face/capture", "1"}) {
+		t.Fatalf("published %v", last)
+	}
 	st, body = h.api(t, "POST", "/api/face/cancel", `{}`)
 	expectStatus(t, st, body, 202)
 	if last := h.pub.all()[len(h.pub.all())-1]; last != (published{"smartlock/device/d1/face/cancel", "1"}) {

@@ -27,6 +27,16 @@ func topicFaceEnrollStart(deviceID string) string {
 	return "smartlock/device/" + deviceID + "/face/enroll/start"
 }
 func topicFaceCancel(deviceID string) string { return "smartlock/device/" + deviceID + "/face/cancel" }
+func topicFaceCapture(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/face/capture"
+}
+func topicCameraStart(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/camera/start"
+}
+func topicCameraStop(deviceID string) string { return "smartlock/device/" + deviceID + "/camera/stop" }
+func topicCameraCapture(deviceID string) string {
+	return "smartlock/device/" + deviceID + "/camera/capture"
+}
 
 func topicOTP(deviceID string) string { return "smartlock/device/" + deviceID + "/otp" }
 func topicCardEnrollResult(deviceID string) string {

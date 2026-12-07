@@ -246,6 +246,38 @@ func (a *App) startFaceEnroll(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// POST /api/face/capture {deviceId?}: tương đương bấm # trong bước khuôn mặt.
+func (a *App) captureFace(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.enrollDevice(w, r)
+	if !ok {
+		return
+	}
+	a.pub.Publish(topicFaceCapture(id), "1")
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *App) cameraCommand(w http.ResponseWriter, r *http.Request, topic func(string) string) {
+	var req enrollRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, ok := a.resolveDevice(w, req.DeviceID)
+	if !ok {
+		return
+	}
+	a.pub.Publish(topic(id), "1")
+	w.WriteHeader(http.StatusAccepted)
+}
+func (a *App) startCamera(w http.ResponseWriter, r *http.Request) {
+	a.cameraCommand(w, r, topicCameraStart)
+}
+func (a *App) stopCamera(w http.ResponseWriter, r *http.Request) {
+	a.cameraCommand(w, r, topicCameraStop)
+}
+func (a *App) captureCamera(w http.ResponseWriter, r *http.Request) {
+	a.cameraCommand(w, r, topicCameraCapture)
+}
+
 // POST /api/face/cancel {deviceId?}
 func (a *App) cancelFace(w http.ResponseWriter, r *http.Request) {
 	var req enrollRequest

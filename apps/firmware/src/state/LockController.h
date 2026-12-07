@@ -36,6 +36,10 @@ class LockController
     {
         return current == &idleState;
     }
+    bool canPreviewCamera() const
+    {
+        return isIdle() && !idleState.busy() && !verifyingForAccess && inputLength == 0;
+    }
     // Web asks to enter / leave card enrollment (topics card/enroll/start|cancel).
     void onRemoteEnrollStart();
     void onRemoteEnrollCancel();
