@@ -545,10 +545,12 @@ func TestCardsFlow(t *testing.T) {
 	want := []published{
 		{"smartlock/device/d1/card/enroll/result", "ok"},
 		{"smartlock/device/d1/card/enroll/result", "duplicate"},
+		{"smartlock/device/d1/card/sync", `{"cards":[]}`},
 		{"smartlock/device/d1/card/verify/result", "invalid"},
+		{"smartlock/device/d1/card/sync", `{"cards":[{"uid":"AB12","userId":"` + owner.ID + `"}]}`},
 		{"smartlock/device/d2/card/verify/result", "valid"},
 	}
-	if len(got) != 5 || got[4].topic != "smartlock/device/d2/otp" {
+	if len(got) != 7 || got[6].topic != "smartlock/device/d2/otp" {
 		t.Fatalf("published %v", got)
 	}
 	for i := range want {
@@ -556,7 +558,7 @@ func TestCardsFlow(t *testing.T) {
 			t.Fatalf("published %v, want %v", got, want)
 		}
 	}
-	if m := h.mail.all(); m[len(m)-1].to != "owner@example.test" || !h.app.otp.Verify("d2", got[4].payload) {
+	if m := h.mail.all(); m[len(m)-1].to != "owner@example.test" || !h.app.otp.Verify("d2", got[6].payload) {
 		t.Fatalf("access OTP mail %v", m)
 	}
 
@@ -564,8 +566,8 @@ func TestCardsFlow(t *testing.T) {
 	st, body = h.api(t, "PATCH", "/api/cards/AB12", `{"status":"disabled"}`)
 	expectStatus(t, st, body, 200)
 	h.app.handleMQTTMessage("smartlock/device/d2/card/verify", "AB12")
-	if last := h.pub.all()[5]; last != (published{"smartlock/device/d2/card/verify/result", "invalid"}) {
-		t.Fatalf("disabled card: %v", last)
+	if messages := h.pub.all(); messages[len(messages)-1] != (published{"smartlock/device/d2/card/verify/result", "invalid"}) {
+		t.Fatalf("disabled card: %v", messages[len(messages)-1])
 	}
 
 	// Xoá user -> thẻ quay về pending.

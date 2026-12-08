@@ -90,8 +90,12 @@ void OtpVerifyState::onKey(LockController &ctx, char key)
         {
             forAccess = false;
             ctx.verifyingForAccess = false;
-            ctx.access.record(ctx.pendingCardUid, "otp", true,
-                              AppConfig::Face::REQUIRED ? "card+face+otp" : "card+otp");
+            if (!ctx.access.record(ctx.pendingCardUid, "otp", true,
+                                   AppConfig::Face::REQUIRED ? "card+face+otp" : "card+otp"))
+            {
+                ctx.showDenied("Log storage full");
+                return;
+            }
 
             ctx.lcd.clear();
             ctx.lcd.print("Access granted");

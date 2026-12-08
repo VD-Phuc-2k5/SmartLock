@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -102,4 +104,31 @@ func (a *App) publishCards(ctx context.Context) {
 		return
 	}
 	a.events.Publish(Event{Type: eventCards, Data: cardsResponse{cards}, AdminOnly: true})
+	for _, device := range a.devices.list() {
+		if err := a.syncDeviceCards(context.WithoutCancel(ctx), device.ID); err != nil {
+			log.Printf("[CARD] sync %s: %v", device.ID, err)
+		}
+	}
+}
+
+// syncDeviceCards replaces the complete local grant list, including revocations.
+func (a *App) syncDeviceCards(ctx context.Context, deviceID string) error {
+	a.cardSyncMu.Lock()
+	defer a.cardSyncMu.Unlock()
+	cards, err := a.db.OfflineCards(ctx)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(struct {
+		Cards []store.OfflineCard `json:"cards"`
+	}{cards})
+	if err != nil {
+		return err
+	}
+	if len(body) > 3900 {
+		a.pub.Publish("smartlock/device/"+deviceID+"/card/sync", `{"cards":[]}`)
+		return fmt.Errorf("offline card list exceeds 3900 bytes")
+	}
+	a.pub.Publish("smartlock/device/"+deviceID+"/card/sync", string(body))
+	return nil
 }

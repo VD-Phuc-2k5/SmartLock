@@ -29,7 +29,7 @@ class MqttClient : public IMqttClient
     struct Incoming
     {
         char topic[96];
-        char payload[160];
+        char payload[4096];
         uint16_t length;
     };
 

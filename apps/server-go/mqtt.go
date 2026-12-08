@@ -20,6 +20,7 @@ const (
 	topicCardEnrollState = "smartlock/device/+/card/enroll/state"
 	topicAccessLog       = "smartlock/device/+/access/log"
 	topicFaceStatus      = "smartlock/device/+/face/status"
+	topicCardSyncRequest = "smartlock/device/+/card/sync/request"
 	topicDeviceStatus    = "smartlock/device/+/status"
 )
 
@@ -105,9 +106,9 @@ func newMQTT(cfg Config, handle func(topic, payload string)) mqtt.Client {
 		log.Printf("[MQTT] connected %s", cfg.MQTTBrokerURL)
 		for _, topic := range []string{
 			topicOTPRequest, topicCardEnroll, topicCardVerify, topicCardEnrollState,
-			topicAccessLog, topicFaceStatus, topicDeviceStatus,
+			topicAccessLog, topicFaceStatus, topicDeviceStatus, topicCardSyncRequest,
 		} {
-			t := c.Subscribe(topic, 0, onMessage)
+			t := c.Subscribe(topic, 1, onMessage)
 			go func(topic string) {
 				if t.Wait() && t.Error() != nil {
 					log.Printf("[MQTT] subscribe %s failed: %v", topic, t.Error())
@@ -142,6 +143,8 @@ func (a *App) handleMQTTMessage(topic, message string) {
 		// status (online/offline, retained): không tính là "vừa thấy" khi broker gửi LWT.
 		a.mqttDeviceStatus(deviceID, message)
 		return
+	case strings.HasSuffix(topic, "/card/sync/request"):
+		err = a.syncDeviceCards(ctx, deviceID)
 	case strings.HasSuffix(topic, "/access/log"):
 		err = a.mqttAccessLog(ctx, deviceID, message)
 	case strings.HasSuffix(topic, "/face/status"):

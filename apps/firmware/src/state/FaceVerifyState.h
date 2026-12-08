@@ -30,6 +30,7 @@ class FaceVerifyState : public IState
     void prompt(LockController &ctx, const char *line1);
     void deny(LockController &ctx, const char *message);
     void proceedToOtp(LockController &ctx);
+    void grantOffline(LockController &ctx);
 
     bool passed = false;
     bool otpReady = false;

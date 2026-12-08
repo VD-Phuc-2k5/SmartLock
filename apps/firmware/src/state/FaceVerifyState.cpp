@@ -63,12 +63,33 @@ void FaceVerifyState::proceedToOtp(LockController &ctx)
     ctx.setState(&ctx.otpVerifyState);
 }
 
+void FaceVerifyState::grantOffline(LockController &ctx)
+{
+    if (!ctx.access.record(ctx.pendingCardUid, "offline", true, "card+face"))
+    {
+        ctx.showDenied("Log storage full");
+        return;
+    }
+    ctx.offlineAccess = false;
+    ctx.lcd.clear();
+    ctx.lcd.print("Access granted");
+    ctx.indicator.unlocked();
+    ctx.doorLock.unlock();
+    delay(AppConfig::Otp::DELAY_MS);
+    ctx.setState(&ctx.idleState);
+}
+
 void FaceVerifyState::onTick(LockController &ctx)
 {
     const bool expired = static_cast<int32_t>(millis() - deadline) >= 0;
 
     if (passed)
     {
+        if (!ctx.mqtt.isConnected())
+        {
+            grantOffline(ctx);
+            return;
+        }
         if (otpReady)
         {
             proceedToOtp(ctx);
@@ -117,18 +138,9 @@ void FaceVerifyState::handleResult(LockController &ctx, const face_auth::Result 
         ctx.face.stopSession();
         ctx.publishFace("verify", "matched", mismatches, "Face OK");
 
-        if (ctx.offlineAccess)
+        if (ctx.offlineAccess || !ctx.mqtt.isConnected())
         {
-            // No server: card (offline list) + face is enough.
-            Serial.println("[FACE] Face OK, offline access granted");
-            ctx.access.record(ctx.pendingCardUid, "offline", true, "card+face");
-            ctx.offlineAccess = false;
-            ctx.lcd.clear();
-            ctx.lcd.print("Access granted");
-            ctx.indicator.unlocked();
-            ctx.doorLock.unlock();
-            delay(AppConfig::Otp::DELAY_MS);
-            ctx.setState(&ctx.idleState);
+            grantOffline(ctx);
             return;
         }
 

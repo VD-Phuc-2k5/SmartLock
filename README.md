@@ -84,23 +84,26 @@ mosquitto_sub -V mqttv31 -h <IP_VPS> -p 1883 -u smartlock -P <mật khẩu> -t '
 
 Tiền tố `smartlock/device/<DEVICE_ID>/`.
 
-| Topic                | Chiều         | Nội dung                                                                         |
-| -------------------- | ------------- | -------------------------------------------------------------------------------- |
-| `otp/request`        | mạch → server | Xin OTP (sau mật khẩu master trên keypad)                                        |
-| `otp`                | server → mạch | Mã OTP 6 số                                                                      |
-| `card/verify`        | mạch → server | UID thẻ vừa quẹt                                                                 |
-| `card/verify/result` | server → mạch | `valid` / `invalid`                                                              |
-| `card/enroll`        | mạch → server | UID thẻ quét ở chế độ đăng ký                                                    |
-| `card/enroll/result` | server → mạch | `ok` / `duplicate`                                                               |
-| `card/enroll/start`  | server → mạch | Vào chế độ đăng ký thẻ (web đã xác thực admin)                                   |
-| `card/enroll/cancel` | server → mạch | Thoát chế độ đăng ký thẻ                                                         |
-| `card/enroll/state`  | mạch → server | `ready` / `cancelled` / `timeout` / `busy`                                       |
-| `face/capture`       | server → mạch | Chụp khuôn mặt ngay (giống phím `#`)                                             |
-| `face/enroll/start`  | server → mạch | Đăng ký khuôn mặt cho thẻ (payload: UID)                                         |
-| `face/cancel`        | server → mạch | Dừng bước khuôn mặt (giống phím `*`)                                             |
-| `face/status`        | mạch → server | JSON tiến trình khuôn mặt: `phase`, `state`, `uid`, `sample`, `total`, `message` |
-| `access/log`         | mạch → server | JSON mỗi lượt ra/vào: `uid`, `method`, `result`, `reason`, `ageMs`               |
-| `status`             | mạch → server | `online` (retain) khi kết nối, `offline` là last will                            |
+| Topic                | Chiều         | Nội dung                                                                                                         |
+| -------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `otp/request`        | mạch → server | Xin OTP (sau mật khẩu master trên keypad)                                                                        |
+| `otp`                | server → mạch | Mã OTP 6 số                                                                                                      |
+| `card/verify`        | mạch → server | UID thẻ vừa quẹt                                                                                                 |
+| `card/verify/result` | server → mạch | `valid` / `invalid`                                                                                              |
+| `card/enroll`        | mạch → server | UID thẻ quét ở chế độ đăng ký                                                                                    |
+| `card/enroll/result` | server → mạch | `ok` / `duplicate`                                                                                               |
+| `card/enroll/start`  | server → mạch | Vào chế độ đăng ký thẻ (web đã xác thực admin)                                                                   |
+| `card/enroll/cancel` | server → mạch | Thoát chế độ đăng ký thẻ                                                                                         |
+| `card/enroll/state`  | mạch → server | `ready` / `cancelled` / `timeout` / `busy`                                                                       |
+| `face/capture`       | server → mạch | Chụp khuôn mặt ngay (giống phím `#`)                                                                             |
+| `face/enroll/start`  | server → mạch | Đăng ký khuôn mặt cho thẻ (payload: UID)                                                                         |
+| `face/cancel`        | server → mạch | Dừng bước khuôn mặt (giống phím `*`)                                                                             |
+| `face/status`        | mạch → server | JSON tiến trình khuôn mặt: `phase`, `state`, `uid`, `sample`, `total`, `message`                                 |
+| `card/sync/request`  | mạch → server | Yêu cầu toàn bộ quyền thẻ hiện tại, khi kết nối lại và mỗi 30 giây                                               |
+| `card/sync`          | server → mạch | Snapshot `{"cards":[{"uid":"AA","userId":"<UUID>"}]}`; danh sách rỗng thu hồi mọi quyền offline                  |
+| `access/log`         | mạch → server | JSON lượt ra/vào: `eventId`, `uid`, `userId`, `method`, `result`, `reason`, `ageMs`, `occurredAt`, `timeUnknown` |
+| `access/log/ack`     | server → mạch | `eventId` sau khi đã lưu DB; cũng xác nhận kết quả `face/status` có `eventId`                                    |
+| `status`             | mạch → server | `online` (retain) khi kết nối, `offline` là last will                                                            |
 
 ## Vận hành mạch
 
@@ -115,3 +118,63 @@ Tiền tố `smartlock/device/<DEVICE_ID>/`.
 5. **Sử dụng**:
    - Quẹt thẻ RFID để mở khóa.
    - Phím **B**: bật stream camera. Phím **C**: dừng stream và lưu ảnh chụp.
+
+## Mở khóa khi mất internet
+
+Đăng ký thẻ tạo bản ghi `pending` trên server; thẻ chưa gán người dùng không được
+mở khóa offline. Khi admin gán thẻ, thay đổi trạng thái thẻ hoặc vô hiệu hóa/xóa
+người dùng, server đẩy lại danh sách quyền cho các mạch đã biết. Mạch cũng chủ động
+lấy lại danh sách sau mỗi lần kết nối MQTT và mỗi 30 giây. Snapshot chỉ chứa UID
+của thẻ `active` thuộc người dùng `active` và ID người dùng, lưu nguyên khối vào NVS.
+Không cần quẹt thẻ online trước để tạo quyền offline. Quy tắc thẻ dùng chung giữa
+các mạch giống xác thực online hiện tại; mỗi mạch vẫn cần mẫu mặt cục bộ cho UID đó.
+Tên, email và mật khẩu không cần lưu trên mạch.
+
+Mẫu nhận diện khuôn mặt được lưu theo UID trong phân vùng `face_live`; không cần
+tải ảnh từ server để nhận diện. Hoàn tất đăng ký khuôn mặt được đưa vào hàng đợi
+bền vững để server cập nhật `faceSamples` trên web kể cả mạng rớt ở bước cuối.
+Đăng ký mới và gán thẻ từ web vẫn cần kết nối; quyền đã đồng bộ và mẫu mặt đã lưu
+được dùng để mở khóa khi mất mạng.
+
+Khi MQTT không kết nối, hoặc server không trả lời xác thực thẻ trong 5 giây:
+quẹt thẻ có quyền trong NVS → kiểm tra mặt tại mạch → bấm `#` để chụp → mặt khớp
+thì cho phép mở khóa, không chờ MQTT hay OTP. Thẻ lạ, thẻ chưa gán và mặt không
+khớp bị từ chối. Nếu cấu hình tắt xác thực mặt, chế độ offline không cho mở khóa.
+Nếu MQTT rớt sau khi server chấp nhận thẻ, mặt khớp cũng cho mở khóa offline.
+
+Log và kết quả đăng ký mặt chờ gửi được lưu trong phân vùng NVS `access_log`
+(256 KiB, thêm tại `0xd50000`, giữ nguyên vị trí `nvs` và `face_live`). Có tối đa
+128 sự kiện đang chờ. Chỉ xóa một sự kiện khỏi flash khi server xác nhận đã ghi
+DB; nếu mất ACK thì gửi lại cùng `eventId`, server chống ghi trùng cả DB lẫn sự
+kiện lịch sử trên web. Khi đầy hoặc ghi flash lỗi, từ chối mở khóa để tránh mở cửa
+mà không lưu được log; log từ chối mới khi hàng đợi đã đầy không thể lưu thêm.
+ID chủ thẻ trong log offline lấy từ quyền trên mạch lúc quyết định, tránh gán log
+cho chủ mới nếu thẻ đã đổi người dùng trước lúc gửi lại.
+
+Mạch đồng bộ giờ bằng SNTP khi có mạng. Nếu có giờ chuẩn, log giữ thời điểm thực
+kể cả sau khởi động lại. Nếu chưa có giờ chuẩn và đã mất nguồn, không thể khôi
+phục thời gian chính xác: log vẫn gửi lên web nhưng có ghi chú
+`time unknown after reboot`. Không khởi động lại thì có thể tính lại bằng độ tuổi
+sự kiện; server giới hạn độ tuổi tương đối ở 7 ngày.
+
+Giới hạn snapshot hiện là 3900 byte (khoảng vài chục thẻ tùy độ dài UID), phù hợp
+bộ đệm MQTT/NVS hiện tại. Nếu vượt, server gửi danh sách rỗng và ghi lỗi, tạm từ
+chối offline để tránh giữ quyền thu hồi cũ. Thay đổi quyền trên server trong lúc
+mạch mất mạng chỉ có hiệu lực trên mạch sau lần đồng bộ tiếp theo.
+
+Khi triển khai cần cập nhật server (migration `0003_access_event_id` tự chạy) và
+nạp firmware **kèm partition table mới**; chỉ nạp file app sẽ không tạo phân vùng
+log. Không cần xóa toàn bộ flash. Cho mạch online và kiểm tra serial có
+`[CARDS] Offline snapshot saved` trước khi thử ngắt mạng. `DoorLock` hiện chỉ theo
+dõi trạng thái và báo đèn/còi, chưa có servo/relay điều khiển chốt thật.
+
+Kiểm tra lưu trữ bằng `bash apps/firmware/tests/offline/run.sh` (cần trình biên dịch
+C/C++, các managed components hoặc `IDF_PATH`). Các test mô phỏng flash, khởi động
+lại, gửi lại khi mất ACK, ghi flash lỗi và hàng đợi đầy. Test server với PostgreSQL:
+`cd apps/server-go && TEST_DATABASE_URL='<URL DB test>' go test ./...`.
+
+Kiểm tra thực tế sau nạp: đăng ký thẻ → gán người dùng → đăng ký đủ mẫu mặt → chờ
+snapshot lưu thành công → ngắt Wi-Fi/internet → quẹt thẻ và chụp mặt bằng `#` →
+khởi động lại mạch khi vẫn offline → thử lại → nối mạng và xem lịch sử trên web.
+Thử thêm thẻ pending, mặt sai, thu hồi quyền lúc online và rớt mạng trước khi kết
+thúc đăng ký mặt. Các test trên máy không thay cho kiểm tra camera, NVS thật và chốt.

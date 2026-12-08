@@ -20,6 +20,15 @@ void LockController::setState(IState *state)
 void LockController::tick()
 {
     access.flush();
+    static bool wasConnected = false;
+    static uint32_t lastSync = 0;
+    const bool connected = mqtt.isConnected();
+    if (connected && (!wasConnected || millis() - lastSync >= 30000))
+    {
+        mqtt.publish(AppConfig::Topics::CARD_SYNC_REQUEST, "1");
+        lastSync = millis();
+    }
+    wasConnected = connected;
     if (current)
     {
         current->onTick(*this);
@@ -107,10 +116,6 @@ void LockController::onRemoteFaceCancel()
 void LockController::publishFace(const char *phase, const char *state, unsigned sample, const char *message,
                                  const char *cardUid)
 {
-    if (!mqtt.isConnected())
-    {
-        return;
-    }
     const char *src = cardUid != nullptr ? cardUid : pendingCardUid.c_str();
     char uid[32];
     size_t n = 0;
@@ -137,7 +142,14 @@ void LockController::publishFace(const char *phase, const char *state, unsigned 
     snprintf(json, sizeof(json),
              "{\"phase\":\"%s\",\"state\":\"%s\",\"uid\":\"%s\",\"sample\":%u,\"total\":%u,\"message\":\"%s\"}", phase,
              state, uid, sample, AppConfig::Face::SAMPLES, text);
-    mqtt.publish(AppConfig::Topics::FACE_STATUS, json);
+    if (strcmp(phase, "enroll") == 0 && strcmp(state, "done") == 0)
+    {
+        access.enqueue(json, true);
+    }
+    else if (mqtt.isConnected())
+    {
+        mqtt.publish(AppConfig::Topics::FACE_STATUS, json);
+    }
 }
 
 void LockController::onKey(char key)

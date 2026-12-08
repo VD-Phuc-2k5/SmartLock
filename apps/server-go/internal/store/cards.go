@@ -223,3 +223,27 @@ func (s *Store) ImportLegacyCards(ctx context.Context, cards []LegacyCard) (int,
 	})
 	return added, mapErr(err)
 }
+
+// OfflineCards uses the same grant rules as CardAccess. Only identifiers are
+// needed at the edge; names, emails and passwords stay on the server.
+type OfflineCard struct {
+	UID    string `json:"uid"`
+	UserID string `json:"userId"`
+}
+
+func (s *Store) OfflineCards(ctx context.Context) ([]OfflineCard, error) {
+	rows, err := s.pool.Query(ctx, `SELECT c.uid, u.id::text FROM cards c JOIN users u ON u.id = c.user_id WHERE c.status = 'active' AND u.active ORDER BY c.uid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cards := []OfflineCard{}
+	for rows.Next() {
+		var card OfflineCard
+		if err := rows.Scan(&card.UID, &card.UserID); err != nil {
+			return nil, err
+		}
+		cards = append(cards, card)
+	}
+	return cards, rows.Err()
+}

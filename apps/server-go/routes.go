@@ -34,6 +34,7 @@ type App struct {
 	otp        *OTPService // OTP của board (MQTT) và /api/otp
 	elevOTP    *OTPService // OTP nâng quyền web: tách riêng để /api/otp không ghi đè được
 	events     *EventHub
+	cardSyncMu sync.Mutex
 	publishMu  sync.Mutex // giữ thứ tự các snapshot thẻ gửi qua SSE
 	enroll     *enrollTracker
 	devices    *deviceRegistry

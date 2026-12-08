@@ -1,81 +1,74 @@
 #include "CardCache.h"
-
 #include <Preferences.h>
-
-namespace
-{
-constexpr char NAMESPACE[] = "cards";
-}
-
-String CardCache::keyFor(const String &uid)
-{
-    // FNV-1a 32-bit -> "c" + 8 hex digits.
-    uint32_t hash = 2166136261u;
-
-    for (size_t i = 0; i < uid.length(); i++)
-    {
-        hash ^= static_cast<uint8_t>(uid[i]);
-        hash *= 16777619u;
-    }
-
-    char key[10];
-    snprintf(key, sizeof(key), "c%08lx", static_cast<unsigned long>(hash));
-    return String(key);
-}
+#include <cJSON.h>
+#include <cstring>
 
 bool CardCache::contains(const String &uid)
 {
-    Preferences prefs;
+    return userFor(uid).length() > 0;
+}
 
-    if (uid.length() == 0 || !prefs.begin(NAMESPACE, true))
+String CardCache::userFor(const String &uid)
+{
+    Preferences prefs;
+    if (!uid.length() || !prefs.begin("cards", true))
+        return "";
+    String snapshot = prefs.getString("snapshot2", "");
+    prefs.end();
+    cJSON *doc = cJSON_Parse(snapshot.c_str());
+    cJSON *cards = cJSON_GetObjectItemCaseSensitive(doc, "cards");
+    String user;
+    cJSON *card;
+    cJSON_ArrayForEach(card, cards)
     {
+        cJSON *id = cJSON_GetObjectItemCaseSensitive(card, "uid");
+        cJSON *owner = cJSON_GetObjectItemCaseSensitive(card, "userId");
+        if (cJSON_IsString(id) && uid == id->valuestring && cJSON_IsString(owner))
+        {
+            user = owner->valuestring;
+            break;
+        }
+    }
+    cJSON_Delete(doc);
+    return user;
+}
+
+bool CardCache::replace(const char *json)
+{
+    cJSON *doc = cJSON_Parse(json);
+    cJSON *cards = cJSON_GetObjectItemCaseSensitive(doc, "cards");
+    if (!cJSON_IsArray(cards))
+    {
+        cJSON_Delete(doc);
         return false;
     }
-
-    // The full UID is stored as the value, so a hash collision cannot match.
-    const bool found = prefs.getString(keyFor(uid).c_str(), "") == uid;
-
-    prefs.end();
-    return found;
-}
-
-void CardCache::add(const String &uid)
-{
-    if (uid.length() == 0 || contains(uid))
+    cJSON *card;
+    cJSON_ArrayForEach(card, cards)
     {
-        return;
+        cJSON *uid = cJSON_GetObjectItemCaseSensitive(card, "uid");
+        cJSON *owner = cJSON_GetObjectItemCaseSensitive(card, "userId");
+        if (!cJSON_IsString(uid) || !uid->valuestring[0] || strlen(uid->valuestring) > 31 || !cJSON_IsString(owner) ||
+            strlen(owner->valuestring) != 36)
+        {
+            cJSON_Delete(doc);
+            return false;
+        }
+        for (const char *p = uid->valuestring; *p; ++p)
+        {
+            if (!isxdigit(static_cast<unsigned char>(*p)) && *p != ':')
+            {
+                cJSON_Delete(doc);
+                return false;
+            }
+        }
     }
-
+    cJSON_Delete(doc);
     Preferences prefs;
-
-    if (!prefs.begin(NAMESPACE, false))
-    {
-        Serial.println("[CARDS] Cannot open NVS");
-        return;
-    }
-
-    prefs.putString(keyFor(uid).c_str(), uid);
+    if (!prefs.begin("cards", false))
+        return false;
+    // Use one key, so power loss cannot leave a partially replaced list.
+    bool ok = prefs.getString("snapshot2", "") == json || prefs.putString("snapshot2", json) > 0;
     prefs.end();
-
-    Serial.printf("[CARDS] Saved for offline use: %s\n", uid.c_str());
-}
-
-void CardCache::remove(const String &uid)
-{
-    Preferences prefs;
-
-    if (uid.length() == 0 || !prefs.begin(NAMESPACE, false))
-    {
-        return;
-    }
-
-    const String key = keyFor(uid);
-
-    if (prefs.isKey(key.c_str()))
-    {
-        prefs.remove(key.c_str());
-        Serial.printf("[CARDS] Removed from offline list: %s\n", uid.c_str());
-    }
-
-    prefs.end();
+    Serial.println(ok ? "[CARDS] Offline snapshot saved" : "[CARDS] Offline snapshot write FAILED");
+    return ok;
 }

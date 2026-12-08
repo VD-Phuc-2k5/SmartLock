@@ -124,11 +124,15 @@ func (a *App) statsOverview(w http.ResponseWriter, r *http.Request) {
 // ---------- MQTT từ mạch ----------
 
 type accessLogMessage struct {
-	UID    string `json:"uid"`
-	Method string `json:"method"`
-	Result string `json:"result"`
-	Reason string `json:"reason"`
-	AgeMs  int64  `json:"ageMs"` // bao lâu trước khi gửi (log gửi lại sau khi mất mạng)
+	UserID      *string `json:"userId"`
+	EventID     string  `json:"eventId"`
+	OccurredAt  int64   `json:"occurredAt"`
+	TimeUnknown bool    `json:"timeUnknown"`
+	UID         string  `json:"uid"`
+	Method      string  `json:"method"`
+	Result      string  `json:"result"`
+	Reason      string  `json:"reason"`
+	AgeMs       int64   `json:"ageMs"` // bao lâu trước khi gửi (log gửi lại sau khi mất mạng)
 }
 
 func truncate(s string, n int) string {
@@ -149,18 +153,32 @@ func (a *App) mqttAccessLog(ctx context.Context, deviceID, payload string) error
 		log.Printf("[ACCESS] bad method/result from %s: %q", deviceID, payload)
 		return nil
 	}
-	age := time.Duration(m.AgeMs) * time.Millisecond
-	age = min(max(age, 0), maxLogAge)
+	age := time.Duration(min(max(m.AgeMs, 0), maxLogAge.Milliseconds())) * time.Millisecond
+	at := time.Now().Add(-age)
+	if m.OccurredAt >= 1700000000 && m.OccurredAt <= time.Now().Unix() {
+		at = time.Unix(m.OccurredAt, 0)
+	}
+	if m.TimeUnknown {
+		m.Reason += " (time unknown after reboot)"
+	}
 	entry, err := a.db.InsertAccessLog(ctx, store.NewAccessLog{
+		EventID:  truncate(m.EventID, 64),
+		UserID:   m.UserID,
 		DeviceID: deviceID,
 		CardUID:  truncate(strings.TrimSpace(m.UID), 64),
 		Method:   m.Method,
 		Result:   m.Result,
 		Reason:   truncate(strings.TrimSpace(m.Reason), 120),
-		At:       time.Now().Add(-age),
+		At:       at,
 	})
 	if err != nil {
 		return err
+	}
+	if m.EventID != "" {
+		a.pub.Publish("smartlock/device/"+deviceID+"/access/log/ack", m.EventID)
+	}
+	if !entry.Inserted {
+		return nil
 	}
 	log.Printf("[ACCESS] %s card=%s %s via %s (%s)", deviceID, entry.CardUID, entry.Result, entry.Method, entry.Reason)
 	ev := Event{Type: eventAccess, Data: entry, AdminOnly: true}
@@ -172,6 +190,7 @@ func (a *App) mqttAccessLog(ctx context.Context, deviceID, payload string) error
 }
 
 type faceStatusMessage struct {
+	EventID string `json:"eventId,omitempty"`
 	Phase   string `json:"phase"` // enroll | verify
 	State   string `json:"state"` // started | prompt | capturing | sample | matched | mismatch | done | failed | busy
 	UID     string `json:"uid"`
@@ -207,6 +226,9 @@ func (a *App) mqttFaceStatus(ctx context.Context, deviceID, payload string) erro
 		ev.AdminOnly, ev.UserID = false, owner
 	}
 	a.events.Publish(ev)
+	if m.EventID != "" {
+		a.pub.Publish("smartlock/device/"+deviceID+"/access/log/ack", m.EventID)
+	}
 	return nil
 }
 

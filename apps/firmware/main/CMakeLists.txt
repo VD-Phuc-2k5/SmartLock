@@ -5,4 +5,4 @@ idf_component_register(SRCS ${SMARTLOCK_SRCS}
                        INCLUDE_DIRS "../src"
                        REQUIRES face_auth MFRC522 nvs_flash esp_wifi esp_netif
                                 espressif__network_provisioning  # WiFi.h includes its headers
-                                mqtt esp_http_client)  # MQTT and camera upload over Wi-Fi
+                                mqtt esp_http_client json)  # MQTT and camera upload over Wi-Fi

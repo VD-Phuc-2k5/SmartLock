@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -16,6 +19,7 @@ const (
 var AccessMethods = map[string]bool{"card": true, "face": true, "otp": true, "offline": true}
 
 type AccessLog struct {
+	Inserted  bool      `json:"-"`
 	ID        int64     `json:"id"`
 	DeviceID  string    `json:"deviceId"`
 	CardUID   string    `json:"cardUid"`
@@ -43,20 +47,27 @@ func scanAccess(row scanner) (AccessLog, error) {
 }
 
 type NewAccessLog struct {
-	DeviceID, CardUID, Method, Result, Reason string
-	At                                        time.Time
+	UserID                                             *string
+	EventID, DeviceID, CardUID, Method, Result, Reason string
+	At                                                 time.Time
 }
 
 // InsertAccessLog ghi một lượt ra/vào; user lấy theo người đang giữ thẻ lúc ghi.
 func (s *Store) InsertAccessLog(ctx context.Context, n NewAccessLog) (AccessLog, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO access_logs (device_id, card_uid, user_id, method, result, reason, created_at)
-		VALUES ($1, $2, (SELECT user_id FROM cards WHERE uid = $2), $3, $4, $5, $6) RETURNING id`,
-		n.DeviceID, n.CardUID, n.Method, n.Result, n.Reason, n.At).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO access_logs (device_id, card_uid, user_id, method, result, reason, created_at, event_id)
+		VALUES ($1, $2, (CASE WHEN $8::text IS NULL THEN (SELECT user_id FROM cards WHERE uid = $2) ELSE (SELECT id FROM users WHERE id::text = $8) END), $3, $4, $5, $6, NULLIF($7, ''))
+ ON CONFLICT (device_id, event_id) DO NOTHING RETURNING id`,
+		n.DeviceID, n.CardUID, n.Method, n.Result, n.Reason, n.At, n.EventID, n.UserID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) && n.EventID != "" {
+		return scanAccess(s.pool.QueryRow(ctx, accessSelect+` WHERE l.device_id = $1 AND l.event_id = $2`, n.DeviceID, n.EventID))
+	}
 	if err != nil {
 		return AccessLog{}, mapErr(err)
 	}
-	return scanAccess(s.pool.QueryRow(ctx, accessSelect+` WHERE l.id = $1`, id))
+	entry, err := scanAccess(s.pool.QueryRow(ctx, accessSelect+` WHERE l.id = $1`, id))
+	entry.Inserted = true
+	return entry, err
 }
 
 type AccessFilter struct {

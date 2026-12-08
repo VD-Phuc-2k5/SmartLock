@@ -97,7 +97,7 @@ void EnrollState::onEnrollResult(LockController &ctx, bool ok)
     waitingSince = millis();
 
     // Not added to the offline list: a new card waits for an admin to assign it
-    // to a user. The list is updated when the server answers card/verify.
+    // to a user. Server snapshots synchronize the resulting grant to NVS.
 
     ctx.lcd.clear();
     if (ok)

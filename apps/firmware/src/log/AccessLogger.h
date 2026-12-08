@@ -1,41 +1,41 @@
 #pragma once
-
 #include <Arduino.h>
-
+#include <Preferences.h>
 #include "../mqtt/IMqttClient.h"
 
-// Sends every access decision to the server (topic access/log) for the access
-// history page. While MQTT is down the entries wait in a small RAM ring (lost
-// on reboot) and go out with their age once the broker is back, so the server
-// can store the time they really happened.
+// Durable outbox. Entries leave flash only after an application ACK from the
+// server, never just because esp-mqtt accepted a publish into its RAM outbox.
 class AccessLogger
 {
   public:
     explicit AccessLogger(IMqttClient &mqtt) : mqtt(mqtt)
     {
     }
-
-    // method: card | face | otp | offline. reason must be a string literal
-    // (only the pointer is kept until the entry is sent).
-    void record(const String &uid, const char *method, bool granted, const char *reason);
-
-    // Sends what is waiting; call from loop().
+    void begin();
+    bool record(const String &uid, const char *method, bool granted, const char *reason);
+    bool enqueue(const char *json, bool face = false);
+    void acknowledge(const char *id);
     void flush();
 
   private:
     struct Entry
     {
-        char uid[32];
-        const char *method;
-        const char *reason;
-        bool granted;
-        uint32_t at; // millis()
+        uint64_t sequence;
+        char id[33];
+        char json[240];
+        int64_t epoch;
+        uint64_t uptime;
+        bool face;
     };
-
-    static constexpr uint8_t CAPACITY = 16;
-
+    static constexpr unsigned CAPACITY = 128;
     IMqttClient &mqtt;
+    Preferences prefs;
     Entry entries[CAPACITY] = {};
-    uint8_t head = 0; // oldest entry
-    uint8_t count = 0;
+    bool loaded[CAPACITY] = {};
+    bool ready = false;
+    uint64_t next = 1;
+    uint32_t lastSend = 0;
+    bool sent = false;
+    int oldest() const;
+    static void keyFor(unsigned slot, char *key);
 };

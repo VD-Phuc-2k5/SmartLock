@@ -60,6 +60,8 @@ void MqttClient::begin()
 
     mqttCfg.network.reconnect_timeout_ms = 5000;
     mqttCfg.network.timeout_ms = 5000;
+    mqttCfg.buffer.size = 8192;
+    mqttCfg.task.stack_size = 12288;
 
     // esp-mqtt copies the strings, so the config can go out of scope.
     client = esp_mqtt_client_init(&mqttCfg);
@@ -134,7 +136,7 @@ void MqttClient::handleEvent(esp_mqtt_event_handle_t event)
 
     case MQTT_EVENT_DATA: {
         // Our payloads are small; skip anything split over several events.
-        if (event->current_data_offset != 0)
+        if (event->current_data_offset != 0 || event->data_len != event->total_data_len || event->data_len >= 4096)
         {
             break;
         }

@@ -637,6 +637,11 @@ void setup()
 
     Serial.println("[SETUP] 8b. MQTT begin");
 
+    mqtt.subscribe(AppConfig::Topics::CARD_SYNC,
+                   [](const char *payload, unsigned int) { controller.cards.replace(payload); });
+    mqtt.subscribe(AppConfig::Topics::ACCESS_ACK,
+                   [](const char *payload, unsigned int) { controller.access.acknowledge(payload); });
+    controller.access.begin();
     mqtt.begin();
 
     // --------------------------------------------------------

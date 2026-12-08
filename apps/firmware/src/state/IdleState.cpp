@@ -147,16 +147,6 @@ void IdleState::onVerifyResult(LockController &ctx, bool valid)
 
     checking = false;
 
-    // Keep the offline list in step with the server.
-    if (valid)
-    {
-        ctx.cards.add(ctx.pendingCardUid);
-    }
-    else
-    {
-        ctx.cards.remove(ctx.pendingCardUid);
-    }
-
     ctx.lcd.clear();
     if (valid && AppConfig::Face::REQUIRED)
     {
